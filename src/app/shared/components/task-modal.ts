@@ -6,7 +6,7 @@ import { ProjectService } from '../../core/services/project.service';
 import { WorkflowService } from '../../core/services/workflow.service';
 import { PlanningService } from '../../core/services/planning.service';
 import { TaskShareService } from '../../core/services/task-share.service';
-import { Task, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, Workflow } from '../../core/models/project.model';
+import { Task, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, RecurrenceRule, RecurrenceUnit, Workflow } from '../../core/models/project.model';
 import { DatePickerComponent } from './date-picker';
 import { SelectComponent, SelectOption } from './select';
 import { RichEditorComponent } from './rich-editor';
@@ -191,19 +191,67 @@ import { getTaskKey } from '../../core/utils/task-key.util';
               </div>
             </div>
 
-            <!-- Original Estimate Row -->
-            <div class="form-group">
-              <label class="form-label">ORIGINAL ESTIMATE (HOURS)</label>
-              <input
-                type="number"
-                min="0"
-                step="0.25"
-                class="form-input"
-                [(ngModel)]="estimatedHours"
-                name="estimatedHours"
-                placeholder="e.g. 5"
-              />
+            <!-- Original Estimate & Recurrence Row -->
+            <div class="form-row">
+              <div class="form-group half">
+                <label class="form-label">ORIGINAL ESTIMATE (HOURS)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.25"
+                  class="form-input"
+                  [(ngModel)]="estimatedHours"
+                  name="estimatedHours"
+                  placeholder="e.g. 5"
+                />
+              </div>
+
+              <div class="form-group half">
+                <label class="form-label">RECURRENCE</label>
+                <app-select
+                  [options]="recurrenceRuleOptions"
+                  [value]="recurrenceRule"
+                  (valueChange)="recurrenceRule = $any($event)"
+                  placeholder="Does not repeat"
+                ></app-select>
+              </div>
             </div>
+
+            @if (recurrenceRule === 'custom') {
+              <div class="form-row">
+                <div class="form-group half">
+                  <label class="form-label">REPEAT EVERY</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="365"
+                    class="form-input"
+                    [(ngModel)]="recurrenceInterval"
+                    name="recurrenceInterval"
+                    placeholder="e.g. 2"
+                  />
+                </div>
+                <div class="form-group half">
+                  <label class="form-label">UNIT</label>
+                  <app-select
+                    [options]="recurrenceUnitOptions"
+                    [value]="recurrenceUnit"
+                    (valueChange)="recurrenceUnit = $any($event)"
+                  ></app-select>
+                </div>
+              </div>
+            }
+
+            @if (recurrenceRule && recurrenceRule !== 'none') {
+              <div class="form-group">
+                <label class="form-label">RECURRENCE END DATE (OPTIONAL)</label>
+                <app-date-picker
+                  [value]="recurrenceEndDate"
+                  (valueChange)="recurrenceEndDate = $event"
+                  placeholder="Repeat indefinitely..."
+                ></app-date-picker>
+              </div>
+            }
 
             <!-- Labels Input -->
             <div class="form-group">
@@ -669,7 +717,25 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
   dueDate = '';
   storyPoints: number | null = null;
   estimatedHours: number | null = null;
+  recurrenceRule: RecurrenceRule = 'none';
+  recurrenceInterval: number = 1;
+  recurrenceUnit: RecurrenceUnit = 'weeks';
+  recurrenceEndDate = '';
   labelsInput = '';
+
+  recurrenceRuleOptions: SelectOption[] = [
+    { value: 'none', label: 'Does not repeat' },
+    { value: 'daily', label: 'Daily' },
+    { value: 'weekly', label: 'Weekly' },
+    { value: 'monthly', label: 'Monthly' },
+    { value: 'custom', label: 'Custom...' }
+  ];
+
+  recurrenceUnitOptions: SelectOption[] = [
+    { value: 'days', label: 'Days' },
+    { value: 'weeks', label: 'Weeks' },
+    { value: 'months', label: 'Months' }
+  ];
   initialUpdatedAt: string = '';
   conflictError = signal<string | null>(null);
   assigneeLoadError = signal<boolean>(false);
@@ -919,6 +985,10 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
       this.dueDate = this.taskToEdit.due_date || '';
       this.storyPoints = this.taskToEdit.story_points ?? null;
       this.estimatedHours = this.taskToEdit.estimated_hours ?? null;
+      this.recurrenceRule = this.taskToEdit.recurrence_rule || 'none';
+      this.recurrenceInterval = this.taskToEdit.recurrence_interval || 1;
+      this.recurrenceUnit = this.taskToEdit.recurrence_unit || 'weeks';
+      this.recurrenceEndDate = this.taskToEdit.recurrence_end_date || '';
       this.labelsInput = (this.taskToEdit.labels || []).join(', ');
       if (this.taskToEdit.attachments && Array.isArray(this.taskToEdit.attachments)) {
         this.attachments.set([...this.taskToEdit.attachments]);
@@ -1141,7 +1211,11 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
           attachments: this.attachments(),
           parent_id: this.parentId || undefined,
           milestone_id: this.milestoneId || undefined,
-          sprint_id: this.sprintId || undefined
+          sprint_id: this.sprintId || undefined,
+          recurrence_rule: this.recurrenceRule !== 'none' ? this.recurrenceRule : undefined,
+          recurrence_interval: this.recurrenceRule === 'custom' ? Math.max(1, Number(this.recurrenceInterval) || 1) : 1,
+          recurrence_unit: this.recurrenceRule === 'custom' ? this.recurrenceUnit : undefined,
+          recurrence_end_date: this.recurrenceRule !== 'none' && this.recurrenceEndDate ? this.recurrenceEndDate : undefined
         },
         this.initialUpdatedAt
       );
@@ -1172,7 +1246,11 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
         attachments: this.attachments(),
         parent_id: this.parentId || undefined,
         milestone_id: this.milestoneId || undefined,
-        sprint_id: this.sprintId || undefined
+        sprint_id: this.sprintId || undefined,
+        recurrence_rule: this.recurrenceRule !== 'none' ? this.recurrenceRule : undefined,
+        recurrence_interval: this.recurrenceRule === 'custom' ? Math.max(1, Number(this.recurrenceInterval) || 1) : 1,
+        recurrence_unit: this.recurrenceRule === 'custom' ? this.recurrenceUnit : undefined,
+        recurrence_end_date: this.recurrenceRule !== 'none' && this.recurrenceEndDate ? this.recurrenceEndDate : undefined
       });
       resTask = created;
       if (created) {

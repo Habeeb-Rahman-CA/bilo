@@ -9,7 +9,8 @@ import { TimeTrackerService } from '../../core/services/time-tracker.service';
 import { TaskShareService } from '../../core/services/task-share.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ProgressService } from '../../core/services/progress.service';
-import { Task, TaskComment, TaskStatusHistory, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, TaskRelationType, Workflow } from '../../core/models/project.model';
+import { Task, TaskComment, TaskStatusHistory, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, TaskRelationType, RecurrenceRule, RecurrenceUnit, Workflow } from '../../core/models/project.model';
+import { formatRecurrenceLabel } from '../../core/utils/recurrence.util';
 import { getTaskKey } from '../../core/utils/task-key.util';
 import { sanitizeLabels } from '../../core/utils/label.util';
 import { compressImageFile, canAddAttachment, MAX_ATTACHMENT_FILE_SIZE_BYTES, MAX_ATTACHMENTS_PER_TASK } from '../../core/utils/image-compressor.util';
@@ -890,6 +891,42 @@ import { LazyImageDirective } from '../directives/lazy-image.directive';
                   ></app-select>
                 </div>
               }
+
+              <div class="meta-group">
+                <label class="meta-label">
+                  Recurrence
+                  @if (recurrenceLabel()) {
+                    <span class="badge-mono text-cyan" style="margin-left: 6px; font-size: 0.65rem;">&#8635; {{ recurrenceLabel() }}</span>
+                  }
+                </label>
+                <app-select
+                  [options]="recurrenceRuleOptions"
+                  [value]="task.recurrence_rule || 'none'"
+                  (valueChange)="updateRecurrenceRule($event)"
+                  placeholder="Does not repeat"
+                ></app-select>
+                @if (task.recurrence_rule === 'custom') {
+                  <div style="display: flex; gap: 6px; margin-top: 6px;">
+                    <input
+                      type="number"
+                      min="1"
+                      max="365"
+                      class="form-input"
+                      style="width: 70px; padding: 4px 8px; font-size: 0.76rem;"
+                      [ngModel]="task.recurrence_interval || 1"
+                      (change)="updateRecurrenceCustom($any($event.target).value, task.recurrence_unit || 'weeks')"
+                    />
+                    <div style="flex: 1;">
+                      <app-select
+                        [options]="recurrenceUnitOptions"
+                        [value]="task.recurrence_unit || 'weeks'"
+                        (valueChange)="updateRecurrenceCustom(task.recurrence_interval || 1, $event)"
+                        [compact]="true"
+                      ></app-select>
+                    </div>
+                  </div>
+                }
+              </div>
 
               <div class="meta-group">
                 <label class="meta-label">Priority</label>
@@ -2489,6 +2526,43 @@ export class TaskDetailModalComponent implements OnInit, OnDestroy {
   async updateSprint(newSprintId: string) {
     const sprintValue = newSprintId || undefined;
     await this.safeUpdateTask({ sprint_id: sprintValue });
+  }
+
+  readonly recurrenceRuleOptions: SelectOption[] = [
+    { value: 'none', label: 'Does not repeat' },
+    { value: 'daily', label: 'Daily' },
+    { value: 'weekly', label: 'Weekly' },
+    { value: 'monthly', label: 'Monthly' },
+    { value: 'custom', label: 'Custom...' }
+  ];
+
+  readonly recurrenceUnitOptions: SelectOption[] = [
+    { value: 'days', label: 'Days' },
+    { value: 'weeks', label: 'Weeks' },
+    { value: 'months', label: 'Months' }
+  ];
+
+  recurrenceLabel(): string {
+    if (!this.task) return '';
+    return formatRecurrenceLabel(this.task.recurrence_rule, this.task.recurrence_interval, this.task.recurrence_unit);
+  }
+
+  async updateRecurrenceRule(rule: string) {
+    const r = (rule || 'none') as RecurrenceRule;
+    await this.safeUpdateTask({
+      recurrence_rule: r === 'none' ? undefined : r,
+      recurrence_interval: r === 'custom' ? (this.task.recurrence_interval || 1) : 1,
+      recurrence_unit: r === 'custom' ? (this.task.recurrence_unit || 'weeks') : undefined
+    });
+  }
+
+  async updateRecurrenceCustom(interval: string | number, unit: string) {
+    const n = Math.max(1, Math.floor(Number(interval) || 1));
+    await this.safeUpdateTask({
+      recurrence_rule: 'custom',
+      recurrence_interval: n,
+      recurrence_unit: (unit || 'weeks') as RecurrenceUnit
+    });
   }
 
   get milestoneOptions(): SelectOption[] {

@@ -8,6 +8,7 @@ import { Task, TaskComment, TaskStatusHistory, TaskDependency, TaskRelationType,
 import { sanitizeLabels } from '../utils/label.util';
 import { validateAndSanitizeTask } from '../utils/data-validator.util';
 import { isValidUuid } from '../utils/uuid.util';
+import { calculateNextRecurrenceDate } from '../utils/recurrence.util';
 
 import { ProgressService } from './progress.service';
 
@@ -416,6 +417,10 @@ export class TaskService {
       parent_id: taskData.parent_id || undefined,
       milestone_id: taskData.milestone_id || undefined,
       sprint_id: taskData.sprint_id || undefined,
+      recurrence_rule: taskData.recurrence_rule && taskData.recurrence_rule !== 'none' ? taskData.recurrence_rule : undefined,
+      recurrence_interval: taskData.recurrence_interval,
+      recurrence_unit: taskData.recurrence_unit,
+      recurrence_end_date: taskData.recurrence_end_date || undefined,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
@@ -446,7 +451,11 @@ export class TaskService {
       logged_hours: newTask.logged_hours ?? 0,
       parent_id: newTask.parent_id || null,
       milestone_id: newTask.milestone_id && isValidUuid(newTask.milestone_id) ? newTask.milestone_id : null,
-      sprint_id: newTask.sprint_id && isValidUuid(newTask.sprint_id) ? newTask.sprint_id : null
+      sprint_id: newTask.sprint_id && isValidUuid(newTask.sprint_id) ? newTask.sprint_id : null,
+      recurrence_rule: newTask.recurrence_rule || null,
+      recurrence_interval: newTask.recurrence_interval ?? null,
+      recurrence_unit: newTask.recurrence_unit || null,
+      recurrence_end_date: newTask.recurrence_end_date && newTask.recurrence_end_date.trim() !== '' ? newTask.recurrence_end_date : null
     };
     // Only include project_id when it is a valid UUID — never send null which
     // violates the NOT NULL DB constraint and causes a 23502 error on upsert.
@@ -650,7 +659,57 @@ export class TaskService {
       if ('sprint_id' in payloadFields && (!payloadFields.sprint_id || !isValidUuid(payloadFields.sprint_id))) {
         (payloadFields as any).sprint_id = null;
       }
+      if ('recurrence_end_date' in payloadFields && (!payloadFields.recurrence_end_date || (typeof payloadFields.recurrence_end_date === 'string' && payloadFields.recurrence_end_date.trim() === ''))) {
+        (payloadFields as any).recurrence_end_date = null;
+      }
       await this.persistUpdateTask(id, payloadFields);
+
+      // Auto-spawn next occurrence when a recurring task is completed
+      const finalTask = updatedTask as Task;
+      if (
+        !existingTask.completed &&
+        finalTask.completed &&
+        finalTask.recurrence_rule &&
+        finalTask.recurrence_rule !== 'none'
+      ) {
+        const nextDue = calculateNextRecurrenceDate(
+          finalTask.due_date || new Date().toISOString().slice(0, 10),
+          finalTask.recurrence_rule,
+          finalTask.recurrence_interval || 1,
+          finalTask.recurrence_unit || 'weeks',
+          finalTask.recurrence_end_date
+        );
+        if (nextDue) {
+          let nextStart: string | undefined = undefined;
+          if (finalTask.start_date && finalTask.due_date) {
+            const durMs = new Date(finalTask.due_date + 'T00:00:00').getTime() - new Date(finalTask.start_date + 'T00:00:00').getTime();
+            const durDays = Math.max(0, Math.round(durMs / 86400000));
+            const sDate = new Date(nextDue + 'T00:00:00');
+            sDate.setDate(sDate.getDate() - durDays);
+            nextStart = `${sDate.getFullYear()}-${String(sDate.getMonth() + 1).padStart(2, '0')}-${String(sDate.getDate()).padStart(2, '0')}`;
+          }
+          await this.createTask({
+            project_id: finalTask.project_id,
+            title: finalTask.title,
+            description: finalTask.description,
+            type: finalTask.type,
+            status: 'To Do',
+            priority: finalTask.priority,
+            assignee: finalTask.assignee,
+            labels: finalTask.labels ? [...finalTask.labels] : [],
+            story_points: finalTask.story_points,
+            estimated_hours: finalTask.estimated_hours,
+            milestone_id: finalTask.milestone_id,
+            parent_id: finalTask.parent_id,
+            start_date: nextStart,
+            due_date: nextDue,
+            recurrence_rule: finalTask.recurrence_rule,
+            recurrence_interval: finalTask.recurrence_interval,
+            recurrence_unit: finalTask.recurrence_unit,
+            recurrence_end_date: finalTask.recurrence_end_date
+          });
+        }
+      }
     }
 
     return updatedTask;
@@ -1514,7 +1573,7 @@ export class TaskService {
       let { error } = await sb.from('tasks').upsert([cleanPayload]);
 
       if (error && error.code === 'PGRST204') {
-        const optionalCols = ['reporter', 'severity', 'reproducibility', 'is_app_report', 'report_category', 'attachments', 'milestone_id', 'sprint_id', 'story_points', 'estimated_hours', 'remaining_hours', 'logged_hours', 'start_date'];
+        const optionalCols = ['reporter', 'severity', 'reproducibility', 'is_app_report', 'report_category', 'attachments', 'milestone_id', 'sprint_id', 'story_points', 'estimated_hours', 'remaining_hours', 'logged_hours', 'start_date', 'recurrence_rule', 'recurrence_interval', 'recurrence_unit', 'recurrence_end_date'];
         for (const col of optionalCols) delete cleanPayload[col];
         this.stripMissingColumn(cleanPayload, error);
         let retry = await sb.from('tasks').upsert([cleanPayload]);
@@ -1570,6 +1629,10 @@ export class TaskService {
         delete cleanUpdates.remaining_hours;
         delete cleanUpdates.logged_hours;
         delete cleanUpdates.start_date;
+        delete cleanUpdates.recurrence_rule;
+        delete cleanUpdates.recurrence_interval;
+        delete cleanUpdates.recurrence_unit;
+        delete cleanUpdates.recurrence_end_date;
         this.stripMissingColumn(cleanUpdates, error);
         let retry = await sb.from('tasks').update(cleanUpdates).eq('id', id);
         let retryCount = 0;

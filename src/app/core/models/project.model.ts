@@ -1,4 +1,6 @@
 export type TaskType = 'story' | 'bug' | 'task' | 'epic';
+export type RecurrenceRule = 'none' | 'daily' | 'weekly' | 'monthly' | 'custom';
+export type RecurrenceUnit = 'days' | 'weeks' | 'months';
 export type TaskRelationType = 'blocks' | 'blocked_by' | 'depends_on' | 'related_to' | 'duplicate_of';
 
 export interface TaskDependency {
@@ -156,6 +158,10 @@ export interface Task {
   parent_id?: string;
   milestone_id?: string;
   sprint_id?: string;
+  recurrence_rule?: RecurrenceRule;
+  recurrence_interval?: number;
+  recurrence_unit?: RecurrenceUnit;
+  recurrence_end_date?: string;
   created_at: string;
   updated_at: string;
 }
