@@ -74,7 +74,7 @@ import { ProgressOverlayComponent } from './shared/components/progress-overlay';
   styleUrl: './app.css'
 })
 export class App implements OnInit {
-  readonly appVersion = 'v2.0.0';
+  readonly appVersion = 'v2.0.1';
   sidebarCollapsed = signal<boolean>(false);
   mobileMenuOpen = signal<boolean>(false);
   editingSharedTask = signal<Task | null>(null);

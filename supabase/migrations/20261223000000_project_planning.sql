@@ -62,6 +62,7 @@ create table if not exists public.project_milestones (
     description text,
     status text not null default 'planned', -- planned, active, completed, delayed
     color text not null default '#8b5cf6',
+    owner text,
     start_date date,
     target_date date,
     position integer not null default 0,

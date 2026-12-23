@@ -273,6 +273,7 @@ export class PlanningService {
       description: (data.description || '').trim(),
       status: (data.status as MilestoneStatus) || 'planned',
       color: data.color || '#8b5cf6',
+      owner: (data.owner || '').trim() || undefined,
       start_date: data.start_date || undefined,
       target_date: data.target_date || undefined,
       position: typeof data.position === 'number' ? data.position : maxPos + 1,
@@ -289,12 +290,20 @@ export class PlanningService {
         const payload: any = {
           ...newMilestone,
           goal_id: newMilestone.goal_id && isValidUuid(newMilestone.goal_id) ? newMilestone.goal_id : null,
+          owner: newMilestone.owner || null,
           start_date: newMilestone.start_date && newMilestone.start_date.trim() !== '' ? newMilestone.start_date : null,
           target_date: newMilestone.target_date && newMilestone.target_date.trim() !== '' ? newMilestone.target_date : null
         };
-        const { error } = await this.supabaseService.supabase
+        let { error } = await this.supabaseService.supabase
           .from('project_milestones')
           .upsert([payload]);
+        if (error && error.code === 'PGRST204') {
+          delete payload.owner;
+          const retry = await this.supabaseService.supabase
+            .from('project_milestones')
+            .upsert([payload]);
+          error = retry.error;
+        }
         if (error) {
           console.error('[PlanningService] Failed to create milestone in Supabase:', error.message);
         }
@@ -316,6 +325,7 @@ export class PlanningService {
       ...updates,
       title: cleanTitle || existing.title,
       goal_id: updates.goal_id !== undefined ? (updates.goal_id || undefined) : existing.goal_id,
+      owner: updates.owner !== undefined ? ((updates.owner || '').trim() || undefined) : existing.owner,
       updated_at: new Date().toISOString()
     };
 
@@ -330,15 +340,24 @@ export class PlanningService {
           description: updated.description,
           status: updated.status,
           color: updated.color,
+          owner: updated.owner || null,
           start_date: updated.start_date && updated.start_date.trim() !== '' ? updated.start_date : null,
           target_date: updated.target_date && updated.target_date.trim() !== '' ? updated.target_date : null,
           position: updated.position,
           updated_at: updated.updated_at
         };
-        const { error } = await this.supabaseService.supabase
+        let { error } = await this.supabaseService.supabase
           .from('project_milestones')
           .update(payload)
           .eq('id', id);
+        if (error && error.code === 'PGRST204') {
+          delete payload.owner;
+          const retry = await this.supabaseService.supabase
+            .from('project_milestones')
+            .update(payload)
+            .eq('id', id);
+          error = retry.error;
+        }
         if (error) {
           console.error('[PlanningService] Failed to update milestone in Supabase:', error.message);
         }

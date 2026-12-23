@@ -267,6 +267,9 @@ interface RoadmapBar {
                         </div>
                         <div class="roadmap-ms-meta">
                           <span>{{ bar.goalTitle }}</span>
+                          @if (bar.milestone.owner) {
+                            <span>&middot; {{ bar.milestone.owner }}</span>
+                          }
                           <span>&middot; {{ bar.completedCount }}/{{ bar.taskCount }} tasks</span>
                         </div>
                       </div>
@@ -362,6 +365,9 @@ interface RoadmapBar {
                   }
 
                   <div class="card-meta-row">
+                    @if (ms.owner) {
+                      <span class="meta-chip"><i class="fi fi-rr-user"></i> Owner: {{ ms.owner }}</span>
+                    }
                     @if (ms.start_date || ms.target_date) {
                       <span class="meta-chip">
                         <i class="fi fi-rr-calendar"></i>
@@ -566,9 +572,15 @@ interface RoadmapBar {
                 </div>
               </div>
 
-              <div class="form-group">
-                <label class="form-label">ACCENT COLOR</label>
-                <app-color-picker [color]="milestoneForm.color" (colorChange)="milestoneForm.color = $event"></app-color-picker>
+              <div class="form-row">
+                <div class="form-group half">
+                  <label class="form-label">OWNER</label>
+                  <app-select [options]="ownerOptions()" [(value)]="milestoneForm.owner" placeholder="Select owner..."></app-select>
+                </div>
+                <div class="form-group half">
+                  <label class="form-label">ACCENT COLOR</label>
+                  <app-color-picker [color]="milestoneForm.color" (colorChange)="milestoneForm.color = $event"></app-color-picker>
+                </div>
               </div>
 
               <div class="modal-footer">
@@ -1263,11 +1275,16 @@ export class PlanningComponent {
     title: '',
     description: '',
     goal_id: '',
+    owner: '',
     status: 'planned' as MilestoneStatus,
     color: '#8b5cf6',
     start_date: '',
     target_date: ''
   };
+
+  ownerOptions = signal<SelectOption[]>([
+    { value: '', label: 'Unassigned' }
+  ]);
 
   readonly goalStatusOptions: SelectOption[] = [
     { value: 'planned', label: 'Planned' },
@@ -1519,13 +1536,15 @@ export class PlanningComponent {
 
   // --- Milestone Modal ---
 
-  openMilestoneModal(ms?: ProjectMilestone | null, preselectedGoalId?: string) {
+  async openMilestoneModal(ms?: ProjectMilestone | null, preselectedGoalId?: string) {
+    await this.loadOwnerOptions(ms?.owner);
     if (ms) {
       this.editingMilestone.set(ms);
       this.milestoneForm = {
         title: ms.title,
         description: ms.description || '',
         goal_id: ms.goal_id || '',
+        owner: ms.owner || '',
         status: ms.status,
         color: ms.color || '#8b5cf6',
         start_date: ms.start_date || '',
@@ -1537,6 +1556,7 @@ export class PlanningComponent {
         title: '',
         description: '',
         goal_id: preselectedGoalId || '',
+        owner: '',
         status: 'planned',
         color: '#8b5cf6',
         start_date: '',
@@ -1544,6 +1564,21 @@ export class PlanningComponent {
       };
     }
     this.milestoneModalOpen.set(true);
+  }
+
+  private async loadOwnerOptions(currentOwner?: string) {
+    const pid = this.activeProjectId();
+    if (!pid) return;
+    try {
+      const opts = await this.projectService.getWorkspaceMemberOptions(pid, currentOwner);
+      const normalized: SelectOption[] = opts.map(o => ({
+        value: o.value === 'Unassigned' ? '' : o.value,
+        label: o.label
+      }));
+      this.ownerOptions.set(normalized.length > 0 ? normalized : [{ value: '', label: 'Unassigned' }]);
+    } catch {
+      this.ownerOptions.set([{ value: '', label: 'Unassigned' }]);
+    }
   }
 
   closeMilestoneModal() {
@@ -1561,6 +1596,7 @@ export class PlanningComponent {
         title,
         description: this.milestoneForm.description,
         goal_id: this.milestoneForm.goal_id || undefined,
+        owner: this.milestoneForm.owner || undefined,
         status: this.milestoneForm.status,
         color: this.milestoneForm.color,
         start_date: this.milestoneForm.start_date || undefined,
@@ -1573,6 +1609,7 @@ export class PlanningComponent {
         title,
         description: this.milestoneForm.description,
         goal_id: this.milestoneForm.goal_id || undefined,
+        owner: this.milestoneForm.owner || undefined,
         status: this.milestoneForm.status,
         color: this.milestoneForm.color,
         start_date: this.milestoneForm.start_date || undefined,

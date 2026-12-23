@@ -75,6 +75,7 @@ describe('PlanningService', () => {
     const ms = await service.createMilestone({
       title: 'Beta Release',
       goal_id: goal.id,
+      owner: 'Habeebu',
       start_date: '2026-10-01',
       target_date: '2026-11-01',
       status: 'active'
@@ -82,6 +83,7 @@ describe('PlanningService', () => {
 
     expect(service.getMilestonesForGoal(goal.id).length).toBe(1);
     expect(ms.goal_id).toBe(goal.id);
+    expect(ms.owner).toBe('Habeebu');
 
     await service.deleteGoal(goal.id);
     expect(service.getMilestoneById(ms.id)?.goal_id).toBeUndefined();

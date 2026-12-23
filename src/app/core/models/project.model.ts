@@ -37,6 +37,7 @@ export interface ProjectMilestone {
   description?: string;
   status: MilestoneStatus;
   color: string;
+  owner?: string;
   start_date?: string;
   target_date?: string;
   position: number;
