@@ -157,17 +157,26 @@ import { getTaskKey } from '../../core/utils/task-key.util';
               </div>
 
               <div class="form-group half">
-                <label class="form-label">DUE DATE</label>
+                <label class="form-label">START DATE</label>
+                <app-date-picker
+                  [value]="startDate"
+                  (valueChange)="startDate = $event"
+                  placeholder="Select start date..."
+                ></app-date-picker>
+              </div>
+            </div>
+
+            <!-- Due Date & Story Points Row -->
+            <div class="form-row">
+              <div class="form-group half">
+                <label class="form-label">DUE / END DATE</label>
                 <app-date-picker
                   [value]="dueDate"
                   (valueChange)="dueDate = $event"
                   placeholder="Select due date..."
                 ></app-date-picker>
               </div>
-            </div>
 
-            <!-- Story Points & Original Estimate Row -->
-            <div class="form-row">
               <div class="form-group half">
                 <label class="form-label">STORY POINTS</label>
                 <input
@@ -180,19 +189,20 @@ import { getTaskKey } from '../../core/utils/task-key.util';
                   placeholder="e.g. 1, 2, 3, 5, 8, 13"
                 />
               </div>
+            </div>
 
-              <div class="form-group half">
-                <label class="form-label">ORIGINAL ESTIMATE (HOURS)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.25"
-                  class="form-input"
-                  [(ngModel)]="estimatedHours"
-                  name="estimatedHours"
-                  placeholder="e.g. 5"
-                />
-              </div>
+            <!-- Original Estimate Row -->
+            <div class="form-group">
+              <label class="form-label">ORIGINAL ESTIMATE (HOURS)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.25"
+                class="form-input"
+                [(ngModel)]="estimatedHours"
+                name="estimatedHours"
+                placeholder="e.g. 5"
+              />
             </div>
 
             <!-- Labels Input -->
@@ -655,6 +665,7 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
   reproducibility: TaskReproducibility | '' = '';
   assignee = 'Unassigned';
   assigneeOptions: SelectOption[] = [];
+  startDate = '';
   dueDate = '';
   storyPoints: number | null = null;
   estimatedHours: number | null = null;
@@ -904,6 +915,7 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
       this.severity = this.taskToEdit.severity || '';
       this.reproducibility = this.taskToEdit.reproducibility || '';
       this.assignee = (this.taskToEdit.assignee && this.taskToEdit.assignee !== 'Self') ? this.taskToEdit.assignee : 'Unassigned';
+      this.startDate = this.taskToEdit.start_date || '';
       this.dueDate = this.taskToEdit.due_date || '';
       this.storyPoints = this.taskToEdit.story_points ?? null;
       this.estimatedHours = this.taskToEdit.estimated_hours ?? null;
@@ -1121,6 +1133,7 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
           severity: targetSeverity,
           reproducibility: targetReproducibility,
           assignee: this.assignee,
+          start_date: this.startDate,
           due_date: this.dueDate,
           story_points: this.storyPoints !== null && this.storyPoints !== undefined && String(this.storyPoints) !== '' ? Number(this.storyPoints) : undefined,
           estimated_hours: this.estimatedHours !== null && this.estimatedHours !== undefined && String(this.estimatedHours) !== '' ? Number(this.estimatedHours) : undefined,
@@ -1150,6 +1163,7 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
         severity: targetSeverity,
         reproducibility: targetReproducibility,
         assignee: this.assignee,
+        start_date: this.startDate,
         due_date: this.dueDate,
         story_points: this.storyPoints !== null && this.storyPoints !== undefined && String(this.storyPoints) !== '' ? Number(this.storyPoints) : undefined,
         estimated_hours: this.estimatedHours !== null && this.estimatedHours !== undefined && String(this.estimatedHours) !== '' ? Number(this.estimatedHours) : undefined,

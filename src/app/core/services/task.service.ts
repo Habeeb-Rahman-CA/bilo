@@ -404,6 +404,7 @@ export class TaskService {
       labels: sanitizeLabels(taskData.labels),
       attachments: taskData.attachments || [],
       assignee: taskData.assignee || 'Unassigned',
+      start_date: taskData.start_date || '',
       due_date: taskData.due_date || '',
       position: targetPosition,
       is_next: taskData.is_next || false,
@@ -436,6 +437,7 @@ export class TaskService {
       labels: newTask.labels,
       attachments: newTask.attachments,
       assignee: newTask.assignee,
+      start_date: newTask.start_date && newTask.start_date.trim() !== '' ? newTask.start_date : null,
       due_date: newTask.due_date && newTask.due_date.trim() !== '' ? newTask.due_date : null,
       completed: newTask.completed,
       story_points: newTask.story_points ?? null,
@@ -630,6 +632,9 @@ export class TaskService {
       this.saveToStorage();
 
       const payloadFields = { ...updatedFields };
+      if ('start_date' in payloadFields && (!payloadFields.start_date || (typeof payloadFields.start_date === 'string' && payloadFields.start_date.trim() === ''))) {
+        (payloadFields as any).start_date = null;
+      }
       if ('due_date' in payloadFields && (!payloadFields.due_date || (typeof payloadFields.due_date === 'string' && payloadFields.due_date.trim() === ''))) {
         (payloadFields as any).due_date = null;
       }
@@ -1509,7 +1514,7 @@ export class TaskService {
       let { error } = await sb.from('tasks').upsert([cleanPayload]);
 
       if (error && error.code === 'PGRST204') {
-        const optionalCols = ['reporter', 'severity', 'reproducibility', 'is_app_report', 'report_category', 'attachments', 'milestone_id', 'sprint_id', 'story_points', 'estimated_hours', 'remaining_hours', 'logged_hours'];
+        const optionalCols = ['reporter', 'severity', 'reproducibility', 'is_app_report', 'report_category', 'attachments', 'milestone_id', 'sprint_id', 'story_points', 'estimated_hours', 'remaining_hours', 'logged_hours', 'start_date'];
         for (const col of optionalCols) delete cleanPayload[col];
         this.stripMissingColumn(cleanPayload, error);
         let retry = await sb.from('tasks').upsert([cleanPayload]);
@@ -1564,6 +1569,7 @@ export class TaskService {
         delete cleanUpdates.estimated_hours;
         delete cleanUpdates.remaining_hours;
         delete cleanUpdates.logged_hours;
+        delete cleanUpdates.start_date;
         this.stripMissingColumn(cleanUpdates, error);
         let retry = await sb.from('tasks').update(cleanUpdates).eq('id', id);
         let retryCount = 0;

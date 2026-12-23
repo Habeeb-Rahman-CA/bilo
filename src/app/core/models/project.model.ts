@@ -143,6 +143,7 @@ export interface Task {
   report_category?: string;
   labels?: string[];
   assignee?: string;
+  start_date?: string;
   due_date?: string;
   attachments?: string[];
   position: number;

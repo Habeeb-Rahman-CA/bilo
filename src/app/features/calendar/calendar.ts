@@ -8,6 +8,7 @@ import { Task } from '../../core/models/project.model';
 import { TaskDetailModalComponent } from '../../shared/components/task-detail-modal';
 import { TaskModalComponent } from '../../shared/components/task-modal';
 import { DatePickerComponent } from '../../shared/components/date-picker';
+import { GanttTimelineComponent } from '../../shared/components/gantt-timeline';
 import { getLocalDateString, isoToLocalDateString } from '../../core/utils/date.util';
 import { getTaskKey } from '../../core/utils/task-key.util';
 import { ScrollingModule } from '@angular/cdk/scrolling';
@@ -34,7 +35,7 @@ export interface CalendarCellEvent {
 @Component({
   selector: 'app-calendar',
   standalone: true,
-  imports: [CommonModule, FormsModule, ScrollingModule, TaskDetailModalComponent, TaskModalComponent, DatePickerComponent],
+  imports: [CommonModule, FormsModule, ScrollingModule, TaskDetailModalComponent, TaskModalComponent, DatePickerComponent, GanttTimelineComponent],
   template: `
     <div class="calendar-workspace font-mono">
       <!-- Calendar Header Strip -->
@@ -47,6 +48,28 @@ export interface CalendarCellEvent {
 
           <div class="header-action-group">
             <div class="nav-btn-group">
+              <button
+                class="btn btn-xs"
+                [class.btn-primary]="calendarViewMode() === 'month'"
+                [class.btn-secondary]="calendarViewMode() !== 'month'"
+                (click)="calendarViewMode.set('month')"
+                title="Month Calendar View"
+              >
+                <i class="fi fi-rr-calendar"></i> Month
+              </button>
+              <button
+                class="btn btn-xs"
+                [class.btn-primary]="calendarViewMode() === 'gantt'"
+                [class.btn-secondary]="calendarViewMode() !== 'gantt'"
+                (click)="calendarViewMode.set('gantt')"
+                title="Interactive Gantt / Timeline View"
+              >
+                <i class="fi fi-rr-chart-gantt"></i> Gantt
+              </button>
+            </div>
+
+            @if (calendarViewMode() === 'month') {
+            <div class="nav-btn-group">
               <button class="btn btn-secondary btn-xs nav-icon-btn" (click)="prevMonth()" title="Previous Month">
                 <i class="fi fi-rr-angle-left"></i>
               </button>
@@ -57,6 +80,7 @@ export interface CalendarCellEvent {
                 <i class="fi fi-rr-angle-right"></i>
               </button>
             </div>
+            }
 
             <button
               class="btn btn-secondary btn-sm schedule-toggle-btn"
@@ -137,7 +161,10 @@ export interface CalendarCellEvent {
 
       <!-- Main Layout Grid: Calendar + Unscheduled Scheduler Side Drawer -->
       <div class="calendar-body-layout">
-        <!-- Calendar Month Grid Container -->
+      @if (calendarViewMode() === 'gantt') {
+        <app-gantt-timeline (selectTask)="activeDetailTask.set($event)"></app-gantt-timeline>
+      } @else {
+      <!-- Calendar Month Grid Container -->
         <div class="calendar-grid-panel paper-panel">
           <!-- Weekday Headers -->
           <div class="week-header-row font-mono">
@@ -210,6 +237,7 @@ export interface CalendarCellEvent {
             }
           </div>
         </div>
+      }
 
         <!-- Unscheduled Tasks Scheduler Side Panel -->
         @if (showUnscheduledDrawer()) {
@@ -1192,6 +1220,7 @@ export interface CalendarCellEvent {
   `]
 })
 export class CalendarComponent implements OnInit, OnDestroy {
+  calendarViewMode = signal<'month' | 'gantt'>('month');
   currentDate = signal<Date>(new Date());
   displayDate = signal<Date>(new Date());
   showCreated = signal<boolean>(true);
