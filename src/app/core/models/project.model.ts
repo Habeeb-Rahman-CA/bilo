@@ -31,6 +31,35 @@ export interface ParsedTaskAttachment {
 
 export type ProjectRole = 'owner' | 'admin' | 'member' | 'viewer';
 export type CustomFieldType = 'text' | 'number' | 'boolean' | 'select' | 'multi_select' | 'date' | 'user' | 'url';
+export type SavedViewGroupBy = 'none' | 'status' | 'priority' | 'type' | 'assignee';
+
+export interface SavedViewFilters {
+  searchQuery?: string;
+  type?: string;
+  priority?: string;
+  status?: string;
+  severity?: string;
+  reproducibility?: string;
+  label?: string;
+  dueDate?: string;
+  assignee?: string;
+  sprintId?: string;
+}
+
+export interface SavedView {
+  id: string;
+  project_id?: string;
+  user_id?: string;
+  name: string;
+  isBuiltIn?: boolean;
+  filters: SavedViewFilters;
+  sort_by: string;
+  sort_order: 'asc' | 'desc';
+  group_by: SavedViewGroupBy;
+  visible_columns?: string[];
+  created_at: string;
+  updated_at: string;
+}
 
 export interface CustomFieldDefinition {
   id: string;

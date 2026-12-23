@@ -6,7 +6,9 @@ import { ProjectService } from '../../core/services/project.service';
 import { WorkflowService } from '../../core/services/workflow.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { TaskShareService } from '../../core/services/task-share.service';
-import { Task } from '../../core/models/project.model';
+import { SavedViewService } from '../../core/services/saved-view.service';
+import { PlanningService } from '../../core/services/planning.service';
+import { Task, SavedView, SavedViewGroupBy } from '../../core/models/project.model';
 import { getTaskKey } from '../../core/utils/task-key.util';
 import { compareDueDates, getLocalDateString, getOffsetDateString } from '../../core/utils/date.util';
 import { ScrollingModule } from '@angular/cdk/scrolling';
@@ -51,6 +53,61 @@ import { ConfirmModalComponent } from '../../shared/components/confirm-modal';
           <button class="btn btn-primary btn-sm desktop-only" (click)="workspaceService.openCreateTaskModal()">
             <i class="fi fi-rr-plus"></i> New Task
           </button>
+        </div>
+      </div>
+
+      <!-- Saved Views Strip -->
+      <div class="paper-panel font-mono" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+          <span style="font-size: 0.7rem; font-weight: 700; color: var(--text-muted); margin-right: 4px;">
+            <i class="fi fi-rr-bookmark text-cyan"></i> SAVED VIEWS:
+          </span>
+          <button
+            type="button"
+            class="btn btn-xs"
+            [class.btn-primary]="!activeSavedViewId()"
+            [class.btn-secondary]="!!activeSavedViewId()"
+            (click)="clearSavedView()"
+          >All Tasks</button>
+          @for (view of availableSavedViews(); track view.id) {
+            <span style="display: inline-flex; align-items: center; gap: 2px;">
+              <button
+                type="button"
+                class="btn btn-xs"
+                [class.btn-primary]="activeSavedViewId() === view.id"
+                [class.btn-secondary]="activeSavedViewId() !== view.id"
+                (click)="applySavedView(view)"
+              >{{ view.name }}</button>
+              @if (!view.isBuiltIn) {
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs text-rose"
+                  style="padding: 2px 4px;"
+                  (click)="deleteSavedView(view.id, $event)"
+                  title="Delete saved view"
+                ><i class="fi fi-rr-cross-small"></i></button>
+              }
+            </span>
+          }
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+          @if (savingViewOpen()) {
+            <input
+              type="text"
+              class="form-input font-mono"
+              style="width: 170px; padding: 3px 8px; font-size: 0.74rem;"
+              [(ngModel)]="newSavedViewName"
+              placeholder="View name (e.g. Sprint 12)..."
+              (keydown.enter)="saveCurrentView()"
+            />
+            <button type="button" class="btn btn-primary btn-xs" (click)="saveCurrentView()" [disabled]="!newSavedViewName.trim()">Save</button>
+            <button type="button" class="btn btn-ghost btn-xs" (click)="savingViewOpen.set(false)">Cancel</button>
+          } @else {
+            <button type="button" class="btn btn-secondary btn-xs" (click)="savingViewOpen.set(true)">
+              <i class="fi fi-rr-bookmark"></i> + Save Current View
+            </button>
+          }
         </div>
       </div>
 
@@ -1152,8 +1209,18 @@ export class BacklogComponent implements OnInit, OnDestroy {
   selectedReproducibility = signal<string>('ALL');
   selectedLabel = signal<string>('ALL');
   selectedDueDateFilter = signal<string>('ALL');
+  selectedAssignee = signal<string>('ALL');
+  selectedSprint = signal<string>('ALL');
+  groupBy = signal<SavedViewGroupBy>('none');
+  activeSavedViewId = signal<string | null>(null);
+  savingViewOpen = signal<boolean>(false);
+  newSavedViewName = '';
   sortBy = signal<string>('created_at');
   sortOrder = signal<'asc' | 'desc'>('desc');
+
+  availableSavedViews = computed<SavedView[]>(() =>
+    this.savedViewService.getAllViews(this.projectService.activeProject()?.id)
+  );
 
   typeFilterOptions: SelectOption[] = [
     { value: 'ALL', label: 'All Types' },
@@ -1256,7 +1323,9 @@ export class BacklogComponent implements OnInit, OnDestroy {
     public projectService: ProjectService,
     public workflowService: WorkflowService,
     public workspaceService: WorkspaceService,
-    public taskShareService: TaskShareService
+    public taskShareService: TaskShareService,
+    public savedViewService: SavedViewService,
+    public planningService?: PlanningService
   ) {
     const saved = localStorage.getItem('bilo_backlog_filters');
     if (saved) {
@@ -1383,6 +1452,82 @@ export class BacklogComponent implements OnInit, OnDestroy {
     }
   }
 
+  applySavedView(view: SavedView) {
+    this.activeSavedViewId.set(view.id);
+    const f = view.filters || {};
+    this.rawSearchQuery.set(f.searchQuery || '');
+    this.searchQuery.set(f.searchQuery || '');
+    this.selectedType.set(f.type || 'ALL');
+    this.selectedPriority.set(f.priority || 'ALL');
+    this.selectedStatus.set(f.status || 'ALL');
+    this.selectedSeverity.set(f.severity || 'ALL');
+    this.selectedReproducibility.set(f.reproducibility || 'ALL');
+    this.selectedLabel.set(f.label || 'ALL');
+    this.selectedDueDateFilter.set(f.dueDate || 'ALL');
+    this.selectedAssignee.set(f.assignee || 'ALL');
+    this.selectedSprint.set(f.sprintId || 'ALL');
+    this.sortBy.set(view.sort_by || 'created_at');
+    this.sortOrder.set(view.sort_order || 'desc');
+    this.groupBy.set(view.group_by || 'none');
+    this.currentPage.set(1);
+  }
+
+  clearSavedView() {
+    this.activeSavedViewId.set(null);
+    this.rawSearchQuery.set('');
+    this.searchQuery.set('');
+    this.selectedType.set('ALL');
+    this.selectedPriority.set('ALL');
+    this.selectedStatus.set('ALL');
+    this.selectedSeverity.set('ALL');
+    this.selectedReproducibility.set('ALL');
+    this.selectedLabel.set('ALL');
+    this.selectedDueDateFilter.set('ALL');
+    this.selectedAssignee.set('ALL');
+    this.selectedSprint.set('ALL');
+    this.groupBy.set('none');
+    this.currentPage.set(1);
+  }
+
+  async saveCurrentView() {
+    const name = this.newSavedViewName.trim();
+    if (!name) return;
+    const created = await this.savedViewService.createSavedView({
+      name,
+      project_id: this.projectService.activeProject()?.id,
+      filters: {
+        searchQuery: this.searchQuery() || undefined,
+        type: this.selectedType() !== 'ALL' ? this.selectedType() : undefined,
+        priority: this.selectedPriority() !== 'ALL' ? this.selectedPriority() : undefined,
+        status: this.selectedStatus() !== 'ALL' ? this.selectedStatus() : undefined,
+        severity: this.selectedSeverity() !== 'ALL' ? this.selectedSeverity() : undefined,
+        reproducibility: this.selectedReproducibility() !== 'ALL' ? this.selectedReproducibility() : undefined,
+        label: this.selectedLabel() !== 'ALL' ? this.selectedLabel() : undefined,
+        dueDate: this.selectedDueDateFilter() !== 'ALL' ? this.selectedDueDateFilter() : undefined,
+        assignee: this.selectedAssignee() !== 'ALL' ? this.selectedAssignee() : undefined,
+        sprintId: this.selectedSprint() !== 'ALL' ? this.selectedSprint() : undefined
+      },
+      sort_by: this.sortBy(),
+      sort_order: this.sortOrder(),
+      group_by: this.groupBy(),
+      visible_columns: ['key', 'title', 'type', 'priority', 'status', 'assignee', 'due_date']
+    });
+    if (created) {
+      this.activeSavedViewId.set(created.id);
+      this.taskShareService.showToast(`Saved view "${created.name}" created.`);
+    }
+    this.newSavedViewName = '';
+    this.savingViewOpen.set(false);
+  }
+
+  async deleteSavedView(viewId: string, event: Event) {
+    event.stopPropagation();
+    await this.savedViewService.deleteSavedView(viewId);
+    if (this.activeSavedViewId() === viewId) {
+      this.clearSavedView();
+    }
+  }
+
   goToPage(page: number) {
     const target = Math.min(Math.max(1, page), this.totalPages());
     this.currentPage.set(target);
@@ -1470,6 +1615,16 @@ export class BacklogComponent implements OnInit, OnDestroy {
 
     if (lbl !== 'all') {
       list = list.filter(t => (t.labels || []).some(l => l.toLowerCase() === lbl));
+    }
+
+    const assignee = this.selectedAssignee().toLowerCase();
+    if (assignee !== 'all') {
+      list = list.filter(t => (t.assignee || 'Unassigned').toLowerCase() === assignee);
+    }
+
+    const sprint = this.selectedSprint();
+    if (sprint !== 'ALL') {
+      list = list.filter(t => t.sprint_id === sprint);
     }
 
     if (dueFilter !== 'all') {
