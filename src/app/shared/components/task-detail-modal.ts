@@ -8,7 +8,7 @@ import { PlanningService } from '../../core/services/planning.service';
 import { TaskShareService } from '../../core/services/task-share.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ProgressService } from '../../core/services/progress.service';
-import { Task, TaskComment, TaskStatusHistory, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, Workflow } from '../../core/models/project.model';
+import { Task, TaskComment, TaskStatusHistory, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, TaskRelationType, Workflow } from '../../core/models/project.model';
 import { getTaskKey } from '../../core/utils/task-key.util';
 import { sanitizeLabels } from '../../core/utils/label.util';
 import { compressImageFile, canAddAttachment, MAX_ATTACHMENT_FILE_SIZE_BYTES, MAX_ATTACHMENTS_PER_TASK } from '../../core/utils/image-compressor.util';
@@ -320,6 +320,72 @@ import { LazyImageDirective } from '../directives/lazy-image.directive';
                     <span>No child tasks linked to this item.</span>
                   </div>
                 }
+              </div>
+
+              <!-- Task Dependencies & Relationships Box -->
+              <div class="sub-items-box paper-panel">
+                <div class="section-heading-row" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                  <h4 class="section-heading">
+                    <i class="fi fi-rr-link-alt"></i> Dependencies &amp; Relationships
+                    @if (taskDependencies().length > 0) {
+                      <span class="attachment-count-badge font-mono">{{ taskDependencies().length }}</span>
+                    }
+                    @if (isBlocked()) {
+                      <span class="badge-mono badge-rose" style="margin-left: 6px; font-size: 0.65rem;">BLOCKED</span>
+                    }
+                  </h4>
+                </div>
+
+                @if (taskDependencies().length > 0) {
+                  <div class="child-tasks-list font-mono">
+                    @for (dep of taskDependencies(); track dep.dependencyId + '-' + dep.relatedTask.id) {
+                      <div class="child-task-item" (click)="navigateToTask(dep.relatedTask)">
+                        <div class="child-item-left">
+                          <span class="badge-mono" [class.badge-rose]="dep.relationType === 'blocked_by' || dep.relationType === 'depends_on'" [class.badge-amber]="dep.relationType === 'blocks'" [class.badge-sky]="dep.relationType === 'related_to'" style="font-size: 0.65rem; text-transform: uppercase;">
+                            {{ dep.label }}
+                          </span>
+                          <span class="child-key text-cyan">{{ getTaskKeyStr(dep.relatedTask) }}</span>
+                          <span class="child-title">{{ dep.relatedTask.title }}</span>
+                        </div>
+                        <div class="child-item-right" style="display: flex; align-items: center; gap: 6px;">
+                          <span class="child-status-pill">{{ dep.relatedTask.status }}</span>
+                          <button type="button" class="btn btn-ghost btn-xs text-rose" (click)="removeDependency(dep.dependencyId, $event)" title="Remove link">
+                            <i class="fi fi-rr-cross-small"></i>
+                          </button>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <div class="empty-attachments font-mono text-muted" style="padding: 0.5rem 0.75rem;">
+                    <i class="fi fi-rr-link-alt text-subtle"></i>
+                    <span>No task dependencies linked yet.</span>
+                  </div>
+                }
+
+                <!-- Add Dependency Form -->
+                <div class="add-dependency-row font-mono" style="display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap;">
+                  <div style="min-width: 145px;">
+                    <app-select
+                      [options]="relationTypeOptions"
+                      [value]="newRelationType"
+                      (valueChange)="newRelationType = $any($event)"
+                      [compact]="true"
+                    ></app-select>
+                  </div>
+                  <div style="flex: 1; min-width: 180px;">
+                    <app-select
+                      [options]="dependencyTargetOptions"
+                      [value]="newDependencyTargetId"
+                      (valueChange)="newDependencyTargetId = $event"
+                      placeholder="Select related task..."
+                      [compact]="true"
+                    ></app-select>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-xs" (click)="addDependency()" [disabled]="!newDependencyTargetId">
+                    <i class="fi fi-rr-plus"></i> Link
+                  </button>
+                </div>
               </div>
 
               <!-- Activity & Discussion Section with Tabs -->
@@ -2114,6 +2180,50 @@ export class TaskDetailModalComponent implements OnInit, OnDestroy {
     if (!taskId) return { completed: 0, total: 0, percent: 0 };
     return this.taskService.getSubtaskProgress(taskId);
   });
+
+  taskDependencies = computed(() => {
+    const taskId = this.task?.id;
+    if (!taskId) return [];
+    return this.taskService.getDependenciesForTask(taskId);
+  });
+
+  isBlocked = computed(() => {
+    const taskId = this.task?.id;
+    if (!taskId) return false;
+    return this.taskService.isTaskBlocked(taskId);
+  });
+
+  newRelationType: TaskRelationType = 'depends_on';
+  newDependencyTargetId: string = '';
+
+  readonly relationTypeOptions: SelectOption[] = [
+    { value: 'blocks', label: 'Blocks' },
+    { value: 'blocked_by', label: 'Blocked by' },
+    { value: 'depends_on', label: 'Depends on' },
+    { value: 'related_to', label: 'Related to' },
+    { value: 'duplicate_of', label: 'Duplicate of' }
+  ];
+
+  get dependencyTargetOptions(): SelectOption[] {
+    if (!this.task) return [];
+    return this.taskService.tasks()
+      .filter(t => t.project_id === this.task.project_id && t.id !== this.task.id)
+      .map(t => ({
+        value: t.id,
+        label: `[${this.getTaskKeyStr(t)}] ${t.title}`
+      }));
+  }
+
+  async addDependency() {
+    if (!this.task?.id || !this.newDependencyTargetId) return;
+    await this.taskService.addTaskDependency(this.task.id, this.newDependencyTargetId, this.newRelationType);
+    this.newDependencyTargetId = '';
+  }
+
+  async removeDependency(dependencyId: string, event: Event) {
+    event.stopPropagation();
+    await this.taskService.removeTaskDependency(dependencyId);
+  }
 
   get parentOptions(): SelectOption[] {
     if (!this.task) return [];

@@ -1,4 +1,15 @@
 export type TaskType = 'story' | 'bug' | 'task' | 'epic';
+export type TaskRelationType = 'blocks' | 'blocked_by' | 'depends_on' | 'related_to' | 'duplicate_of';
+
+export interface TaskDependency {
+  id: string;
+  project_id: string;
+  source_task_id: string;
+  target_task_id: string;
+  relation_type: TaskRelationType;
+  user_id?: string;
+  created_at: string;
+}
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
 export type TaskSeverity = 'critical' | 'major' | 'minor' | 'trivial';
 export type TaskReproducibility = 'always' | 'often' | 'sometimes' | 'rarely' | 'unable';

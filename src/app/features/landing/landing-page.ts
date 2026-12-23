@@ -353,7 +353,7 @@ import { BiloLogoComponent } from '../../shared/components/bilo-logo';
       <footer class="landing-footer paper-panel">
         <div class="footer-left">
           <app-bilo-logo size="sm" [showText]="true"></app-bilo-logo>
-          <span class="footer-version">&bull; v2.0.3</span>
+          <span class="footer-version">&bull; v2.0.4</span>
         </div>
 
         <div class="footer-center text-muted">

@@ -4,7 +4,7 @@ import { ProjectService } from './project.service';
 import { PushNotificationService } from './push-notification.service';
 import { AuthService } from './auth.service';
 import { WorkflowService } from './workflow.service';
-import { Task, TaskComment, TaskStatusHistory, Workflow, PaginatedCommentsResult, TaskType } from '../models/project.model';
+import { Task, TaskComment, TaskStatusHistory, TaskDependency, TaskRelationType, Workflow, PaginatedCommentsResult, TaskType } from '../models/project.model';
 import { sanitizeLabels } from '../utils/label.util';
 import { validateAndSanitizeTask } from '../utils/data-validator.util';
 import { isValidUuid } from '../utils/uuid.util';
@@ -27,6 +27,7 @@ export class TaskService {
   tasks = signal<Task[]>([]);
   taskComments = signal<Record<string, TaskComment[]>>({});
   taskStatusHistory = signal<Record<string, TaskStatusHistory[]>>({});
+  taskDependencies = signal<TaskDependency[]>([]);
   loading = signal<boolean>(false);
   batchProgress = signal<BatchOperationProgress | null>(null);
   concurrentConflictMessage = signal<string>('');
@@ -164,6 +165,9 @@ export class TaskService {
           if (data.statusHistory) {
             this.taskStatusHistory.set(data.statusHistory);
           }
+          if (Array.isArray(data.dependencies)) {
+            this.taskDependencies.set(data.dependencies);
+          }
           return;
         }
       } catch (e) {
@@ -208,7 +212,8 @@ export class TaskService {
     const payload = {
       tasks: this.tasks(),
       comments: this.taskComments(),
-      statusHistory: this.taskStatusHistory()
+      statusHistory: this.taskStatusHistory(),
+      dependencies: this.taskDependencies()
     };
 
     try {
@@ -283,6 +288,7 @@ export class TaskService {
         const finalTasksList = Array.from(remoteTaskMap.values());
         const { normalized } = this.normalizeTaskStatuses(finalTasksList);
         this.tasks.set(normalized);
+        await this.loadTaskDependenciesFromSupabase();
         this.saveToStorage();
       } else if (error) {
         console.warn('[TaskService] Could not fetch tasks from Supabase:', error.message);
@@ -916,6 +922,11 @@ export class TaskService {
       delete updated[id];
       return updated;
     });
+
+    // 4) Remove any task dependencies referencing this task
+    this.taskDependencies.update(list =>
+      list.filter(d => d.source_task_id !== id && d.target_task_id !== id)
+    );
 
     this.saveToStorage();
     return true;
@@ -1601,5 +1612,173 @@ export class TaskService {
     this.tasks.set([]);
     this.taskComments.set({});
     this.taskStatusHistory.set({});
+    this.taskDependencies.set([]);
+  }
+
+  // --- Task Dependencies ---
+
+  async loadTaskDependenciesFromSupabase(): Promise<void> {
+    if (!this.supabaseService.isOnline() || !this.supabaseService.isConfigured) return;
+    try {
+      const { data, error } = await this.supabaseService.supabase
+        .from('task_dependencies')
+        .select('*');
+      if (!error && Array.isArray(data)) {
+        this.taskDependencies.set(data as TaskDependency[]);
+      }
+    } catch (e) {
+      console.warn('[TaskService] Could not load task dependencies:', e);
+    }
+  }
+
+  async addTaskDependency(
+    sourceTaskId: string,
+    targetTaskId: string,
+    relationType: TaskRelationType
+  ): Promise<TaskDependency | null> {
+    if (!sourceTaskId || !targetTaskId || sourceTaskId === targetTaskId) return null;
+
+    const existing = this.taskDependencies().find(
+      d =>
+        d.source_task_id === sourceTaskId &&
+        d.target_task_id === targetTaskId &&
+        d.relation_type === relationType
+    );
+    if (existing) return existing;
+
+    const sourceTask = this.tasks().find(t => t.id === sourceTaskId);
+    const projectId = sourceTask?.project_id || this.projectService.activeProject()?.id || '';
+    const currentUser = this.authService.user();
+
+    const newDep: TaskDependency = {
+      id: crypto.randomUUID(),
+      project_id: projectId,
+      source_task_id: sourceTaskId,
+      target_task_id: targetTaskId,
+      relation_type: relationType,
+      user_id: currentUser?.id,
+      created_at: new Date().toISOString()
+    };
+
+    this.taskDependencies.update(list => [...list, newDep]);
+    this.saveToStorage();
+
+    if (
+      this.supabaseService.isOnline() &&
+      this.supabaseService.isConfigured &&
+      isValidUuid(projectId) &&
+      isValidUuid(sourceTaskId) &&
+      isValidUuid(targetTaskId)
+    ) {
+      try {
+        const { error } = await this.supabaseService.supabase
+          .from('task_dependencies')
+          .upsert([newDep]);
+        if (error) {
+          console.error('[TaskService] Failed to save task dependency:', error.message);
+        }
+      } catch (e) {
+        console.error('[TaskService] Exception saving task dependency:', e);
+      }
+    }
+
+    return newDep;
+  }
+
+  async removeTaskDependency(dependencyId: string): Promise<boolean> {
+    if (!dependencyId) return false;
+    this.taskDependencies.update(list => list.filter(d => d.id !== dependencyId));
+    this.saveToStorage();
+
+    if (this.supabaseService.isOnline() && this.supabaseService.isConfigured) {
+      try {
+        const { error } = await this.supabaseService.supabase
+          .from('task_dependencies')
+          .delete()
+          .eq('id', dependencyId);
+        if (error) {
+          console.error('[TaskService] Failed to delete task dependency:', error.message);
+        }
+      } catch (e) {
+        console.error('[TaskService] Exception deleting task dependency:', e);
+      }
+    }
+
+    return true;
+  }
+
+  getDependenciesForTask(taskId: string): Array<{
+    dependencyId: string;
+    relationType: TaskRelationType | 'duplicated_by';
+    label: string;
+    relatedTask: Task;
+    isBlocking: boolean;
+  }> {
+    if (!taskId) return [];
+    const allTasks = this.tasks();
+    const taskMap = new Map(allTasks.map(t => [t.id, t]));
+    const results: Array<{
+      dependencyId: string;
+      relationType: TaskRelationType | 'duplicated_by';
+      label: string;
+      relatedTask: Task;
+      isBlocking: boolean;
+    }> = [];
+
+    const directLabels: Record<TaskRelationType, string> = {
+      blocks: 'Blocks',
+      blocked_by: 'Blocked by',
+      depends_on: 'Depends on',
+      related_to: 'Related to',
+      duplicate_of: 'Duplicate of'
+    };
+
+    for (const dep of this.taskDependencies()) {
+      if (dep.source_task_id === taskId) {
+        const target = taskMap.get(dep.target_task_id);
+        if (!target) continue;
+        const isDone = target.completed || target.status.toLowerCase() === 'done';
+        results.push({
+          dependencyId: dep.id,
+          relationType: dep.relation_type,
+          label: directLabels[dep.relation_type],
+          relatedTask: target,
+          isBlocking: (dep.relation_type === 'blocked_by' || dep.relation_type === 'depends_on') && !isDone
+        });
+      } else if (dep.target_task_id === taskId) {
+        const source = taskMap.get(dep.source_task_id);
+        if (!source) continue;
+        const isDone = source.completed || source.status.toLowerCase() === 'done';
+        let invType: TaskRelationType | 'duplicated_by' = 'related_to';
+        let invLabel = 'Related to';
+        let isBlocking = false;
+
+        if (dep.relation_type === 'blocks') {
+          invType = 'blocked_by';
+          invLabel = 'Blocked by';
+          isBlocking = !isDone;
+        } else if (dep.relation_type === 'blocked_by' || dep.relation_type === 'depends_on') {
+          invType = 'blocks';
+          invLabel = 'Blocks';
+        } else if (dep.relation_type === 'duplicate_of') {
+          invType = 'duplicated_by';
+          invLabel = 'Duplicated by';
+        }
+
+        results.push({
+          dependencyId: dep.id,
+          relationType: invType,
+          label: invLabel,
+          relatedTask: source,
+          isBlocking
+        });
+      }
+    }
+
+    return results;
+  }
+
+  isTaskBlocked(taskId: string): boolean {
+    return this.getDependenciesForTask(taskId).some(d => d.isBlocking);
   }
 }
