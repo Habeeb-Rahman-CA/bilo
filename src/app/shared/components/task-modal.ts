@@ -12,6 +12,7 @@ import { SelectComponent, SelectOption } from './select';
 import { RichEditorComponent } from './rich-editor';
 import { compressImageFile, canAddAttachment, MAX_ATTACHMENT_FILE_SIZE_BYTES, MAX_ATTACHMENTS_PER_TASK } from '../../core/utils/image-compressor.util';
 import { sanitizeLabels } from '../../core/utils/label.util';
+import { BUILTIN_TASK_TEMPLATES, TaskTemplate } from '../../core/utils/task-templates.util';
 import { registerModal, unregisterModal, isTopModal } from '../../core/utils/modal-stack.util';
 import { LazyImageDirective } from '../directives/lazy-image.directive';
 import { getTaskKey } from '../../core/utils/task-key.util';
@@ -74,6 +75,25 @@ import { getTaskKey } from '../../core/utils/task-key.util';
                   <i class="fi fi-rr-exclamation"></i> {{ titleError }}
                 </span>
               }
+            </div>
+
+            <!-- Issue Type -->
+            <div class="form-group">
+              <label class="form-label">QUICK TEMPLATE</label>
+              <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                @for (tpl of taskTemplates; track tpl.id) {
+                  <button
+                    type="button"
+                    class="btn btn-xs"
+                    [class.btn-primary]="appliedTemplateId === tpl.id"
+                    [class.btn-secondary]="appliedTemplateId !== tpl.id"
+                    (click)="applyTemplate(tpl)"
+                    [title]="'Apply ' + tpl.name + ' template'"
+                  >
+                    <i [class]="tpl.icon"></i> {{ tpl.name }}
+                  </button>
+                }
+              </div>
             </div>
 
             <!-- Issue Type -->
@@ -786,6 +806,33 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
   customFieldValues: Record<string, any> = {};
   labelsInput = '';
   readonly Number = Number;
+  readonly taskTemplates = BUILTIN_TASK_TEMPLATES;
+  appliedTemplateId: string = '';
+
+  applyTemplate(tpl: TaskTemplate) {
+    this.appliedTemplateId = tpl.id;
+    this.type = tpl.taskType;
+    if (tpl.defaultPriority) {
+      this.priority = tpl.defaultPriority;
+    }
+    if (tpl.defaultSeverity) {
+      this.severity = tpl.defaultSeverity;
+    } else if (tpl.taskType !== 'bug') {
+      this.severity = '';
+    }
+    if (tpl.defaultLabels && tpl.defaultLabels.length > 0) {
+      const existing = this.labelsInput.split(',').map(l => l.trim()).filter(Boolean);
+      const merged = Array.from(new Set([...existing, ...tpl.defaultLabels]));
+      this.labelsInput = merged.join(', ');
+    }
+    const trimmedDesc = (this.description || '').trim();
+    const isExistingTemplateBody = this.taskTemplates.some(t => t.markdownBody.trim() === trimmedDesc);
+    if (!trimmedDesc || isExistingTemplateBody) {
+      this.description = tpl.markdownBody;
+    } else {
+      this.description = `${this.description}\n\n${tpl.markdownBody}`;
+    }
+  }
 
   get projectCustomFields(): CustomFieldDefinition[] {
     const proj = this.projectService.projects().find(p => p.id === this.projectId);
