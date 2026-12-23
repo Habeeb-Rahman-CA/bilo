@@ -5,6 +5,7 @@ import { TaskService } from '../../core/services/task.service';
 import { ProjectService } from '../../core/services/project.service';
 import { WorkflowService } from '../../core/services/workflow.service';
 import { PlanningService } from '../../core/services/planning.service';
+import { TimeTrackerService } from '../../core/services/time-tracker.service';
 import { TaskShareService } from '../../core/services/task-share.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ProgressService } from '../../core/services/progress.service';
@@ -385,6 +386,129 @@ import { LazyImageDirective } from '../directives/lazy-image.directive';
                   <button type="button" class="btn btn-secondary btn-xs" (click)="addDependency()" [disabled]="!newDependencyTargetId">
                     <i class="fi fi-rr-plus"></i> Link
                   </button>
+                </div>
+              </div>
+
+              <!-- Estimation & Time Tracking Box -->
+              <div class="sub-items-box paper-panel font-mono">
+                <div class="section-heading-row" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                  <h4 class="section-heading">
+                    <i class="fi fi-rr-clock"></i> Estimation &amp; Time Tracking
+                    @if (task.story_points !== undefined && task.story_points !== null) {
+                      <span class="attachment-count-badge">{{ task.story_points }} SP</span>
+                    }
+                  </h4>
+                  <span style="font-size: 0.72rem; color: var(--text-muted);">
+                    Estimate {{ task.estimated_hours ?? 0 }}h &rarr; Logged {{ task.logged_hours ?? 0 }}h &rarr; Remaining {{ getDisplayRemainingHours() }}h
+                  </span>
+                </div>
+
+                <!-- Effort Progress Bar -->
+                @if ((task.estimated_hours || 0) > 0) {
+                  <div style="height: 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.2); overflow: hidden; margin: 8px 0 12px;">
+                    <div
+                      [style.width.%]="getEffortProgressPercent()"
+                      [style.background]="isOverEstimate() ? '#f43f5e' : 'var(--accent-cyan, #06b6d4)'"
+                      style="height: 100%; transition: width 0.25s ease;"
+                    ></div>
+                  </div>
+                }
+
+                <!-- Story Points + Estimates Row -->
+                <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px;">
+                  <div>
+                    <label class="meta-label" style="display: block; font-size: 0.66rem; margin-bottom: 4px;">STORY POINTS</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      class="form-input"
+                      style="padding: 4px 8px; font-size: 0.78rem;"
+                      [ngModel]="task.story_points ?? ''"
+                      (change)="updateEffortField('story_points', $any($event.target).value)"
+                      placeholder="SP"
+                    />
+                  </div>
+                  <div>
+                    <label class="meta-label" style="display: block; font-size: 0.66rem; margin-bottom: 4px;">ORIGINAL EST (H)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.25"
+                      class="form-input"
+                      style="padding: 4px 8px; font-size: 0.78rem;"
+                      [ngModel]="task.estimated_hours ?? ''"
+                      (change)="updateEffortField('estimated_hours', $any($event.target).value)"
+                      placeholder="0h"
+                    />
+                  </div>
+                  <div>
+                    <label class="meta-label" style="display: block; font-size: 0.66rem; margin-bottom: 4px;">REMAINING (H)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.25"
+                      class="form-input"
+                      style="padding: 4px 8px; font-size: 0.78rem;"
+                      [ngModel]="getDisplayRemainingHours()"
+                      (change)="updateEffortField('remaining_hours', $any($event.target).value)"
+                      placeholder="0h"
+                    />
+                  </div>
+                  <div>
+                    <label class="meta-label" style="display: block; font-size: 0.66rem; margin-bottom: 4px;">ACTUAL / LOGGED (H)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.25"
+                      class="form-input"
+                      style="padding: 4px 8px; font-size: 0.78rem;"
+                      [ngModel]="task.logged_hours ?? 0"
+                      (change)="updateEffortField('logged_hours', $any($event.target).value)"
+                      placeholder="0h"
+                    />
+                  </div>
+                </div>
+
+                <!-- Live Timer + Quick Manual Log -->
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 8px; border-top: 1px dashed var(--border-color);">
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <span class="badge-mono" [class.badge-emerald]="isTimerRunningForThisTask()" [class.badge-amber]="isTimerPausedForThisTask()" style="font-size: 0.82rem; padding: 4px 10px;">
+                      <i class="fi fi-rr-stopwatch"></i>
+                      {{ isTimerActiveForThisTask() ? formatTimerSeconds() : '00:00:00' }}
+                    </span>
+
+                    @if (!isTimerRunningForThisTask()) {
+                      <button type="button" class="btn btn-primary btn-xs" (click)="startTimer()">
+                        <i class="fi fi-rr-play"></i> {{ isTimerPausedForThisTask() ? 'Resume' : 'Start' }}
+                      </button>
+                    } @else {
+                      <button type="button" class="btn btn-secondary btn-xs" (click)="pauseTimer()">
+                        <i class="fi fi-rr-pause"></i> Pause
+                      </button>
+                    }
+
+                    @if (isTimerActiveForThisTask()) {
+                      <button type="button" class="btn btn-secondary btn-xs text-rose" (click)="stopAndLogTimer()">
+                        <i class="fi fi-rr-stop"></i> Stop &amp; Log
+                      </button>
+                    }
+                  </div>
+
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <input
+                      type="number"
+                      min="0.25"
+                      step="0.25"
+                      class="form-input"
+                      style="width: 82px; padding: 4px 8px; font-size: 0.76rem;"
+                      [(ngModel)]="manualLogHoursInput"
+                      placeholder="+ hrs"
+                    />
+                    <button type="button" class="btn btn-secondary btn-xs" (click)="logManualHours()" [disabled]="!manualLogHoursInput || manualLogHoursInput <= 0">
+                      <i class="fi fi-rr-plus"></i> Log Time
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -2237,6 +2361,88 @@ export class TaskDetailModalComponent implements OnInit, OnDestroy {
     await this.taskService.removeTaskDependency(dependencyId);
   }
 
+  // --- Estimation & Time Tracking ---
+
+  manualLogHoursInput: number | null = null;
+
+  getDisplayRemainingHours(): number {
+    if (!this.task) return 0;
+    if (this.task.remaining_hours !== undefined && this.task.remaining_hours !== null) {
+      return Number(this.task.remaining_hours);
+    }
+    return Math.max(0, Math.round((Number(this.task.estimated_hours || 0) - Number(this.task.logged_hours || 0)) * 100) / 100);
+  }
+
+  getEffortProgressPercent(): number {
+    const est = Number(this.task?.estimated_hours || 0);
+    if (est <= 0) return 0;
+    const logged = Number(this.task?.logged_hours || 0);
+    return Math.min(100, Math.round((logged / est) * 100));
+  }
+
+  isOverEstimate(): boolean {
+    const est = Number(this.task?.estimated_hours || 0);
+    const logged = Number(this.task?.logged_hours || 0);
+    return est > 0 && logged > est;
+  }
+
+  async updateEffortField(field: 'story_points' | 'estimated_hours' | 'remaining_hours' | 'logged_hours', rawVal: string) {
+    const num = rawVal === '' || rawVal === null || rawVal === undefined ? undefined : Number(rawVal);
+    if (num !== undefined && (isNaN(num) || num < 0)) return;
+    const updates: Partial<Task> = { [field]: num };
+    if (field === 'estimated_hours' && (this.task.remaining_hours === undefined || this.task.remaining_hours === null) && num !== undefined) {
+      updates.remaining_hours = Math.max(0, Math.round((num - Number(this.task.logged_hours || 0)) * 100) / 100);
+    }
+    await this.safeUpdateTask(updates);
+  }
+
+  isTimerActiveForThisTask(): boolean {
+    return !!this.timeTrackerService && this.timeTrackerService.activeTaskId() === this.task?.id && this.timeTrackerService.state() !== 'idle';
+  }
+
+  isTimerRunningForThisTask(): boolean {
+    return !!this.timeTrackerService && this.timeTrackerService.activeTaskId() === this.task?.id && this.timeTrackerService.state() === 'running';
+  }
+
+  isTimerPausedForThisTask(): boolean {
+    return !!this.timeTrackerService && this.timeTrackerService.activeTaskId() === this.task?.id && this.timeTrackerService.state() === 'paused';
+  }
+
+  formatTimerSeconds(): string {
+    if (!this.timeTrackerService) return '00:00:00';
+    return this.timeTrackerService.formatDuration(this.timeTrackerService.elapsedSeconds());
+  }
+
+  startTimer() {
+    if (!this.task?.id || !this.timeTrackerService) return;
+    this.timeTrackerService.start(this.task.id);
+  }
+
+  pauseTimer() {
+    this.timeTrackerService?.pause();
+  }
+
+  async stopAndLogTimer() {
+    if (!this.timeTrackerService) return;
+    const { loggedHoursAdded } = await this.timeTrackerService.stop();
+    if (loggedHoursAdded > 0) {
+      const fresh = this.taskService.tasks().find(t => t.id === this.task.id);
+      if (fresh) this.task = fresh;
+      this.taskShareService.showToast(`Logged ${loggedHoursAdded}h from timer.`);
+    }
+  }
+
+  async logManualHours() {
+    if (!this.task?.id || !this.manualLogHoursInput || this.manualLogHoursInput <= 0) return;
+    const added = Number(this.manualLogHoursInput);
+    const updated = await this.taskService.logTaskHours(this.task.id, added);
+    if (updated) {
+      this.task = updated;
+      this.taskShareService.showToast(`Logged ${added}h on task.`);
+    }
+    this.manualLogHoursInput = null;
+  }
+
   get parentOptions(): SelectOption[] {
     if (!this.task) return [];
     const projectTasks = this.taskService.tasks().filter(t => t.project_id === this.task.project_id);
@@ -2436,7 +2642,8 @@ export class TaskDetailModalComponent implements OnInit, OnDestroy {
     public authService: AuthService,
     public progressService: ProgressService,
     private elementRef: ElementRef,
-    public planningService?: PlanningService
+    public planningService?: PlanningService,
+    public timeTrackerService?: TimeTrackerService
   ) { }
 
   get hasUnsavedTitleChanges(): boolean {

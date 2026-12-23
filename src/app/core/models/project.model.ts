@@ -148,7 +148,9 @@ export interface Task {
   position: number;
   is_next: boolean;
   completed: boolean;
+  story_points?: number;
   estimated_hours?: number;
+  remaining_hours?: number;
   logged_hours?: number;
   parent_id?: string;
   milestone_id?: string;

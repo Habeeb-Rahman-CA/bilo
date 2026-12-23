@@ -166,6 +166,35 @@ import { getTaskKey } from '../../core/utils/task-key.util';
               </div>
             </div>
 
+            <!-- Story Points & Original Estimate Row -->
+            <div class="form-row">
+              <div class="form-group half">
+                <label class="form-label">STORY POINTS</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  class="form-input"
+                  [(ngModel)]="storyPoints"
+                  name="storyPoints"
+                  placeholder="e.g. 1, 2, 3, 5, 8, 13"
+                />
+              </div>
+
+              <div class="form-group half">
+                <label class="form-label">ORIGINAL ESTIMATE (HOURS)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.25"
+                  class="form-input"
+                  [(ngModel)]="estimatedHours"
+                  name="estimatedHours"
+                  placeholder="e.g. 5"
+                />
+              </div>
+            </div>
+
             <!-- Labels Input -->
             <div class="form-group">
               <label class="form-label">TAGS / LABELS (COMMA-SEPARATED)</label>
@@ -627,6 +656,8 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
   assignee = 'Unassigned';
   assigneeOptions: SelectOption[] = [];
   dueDate = '';
+  storyPoints: number | null = null;
+  estimatedHours: number | null = null;
   labelsInput = '';
   initialUpdatedAt: string = '';
   conflictError = signal<string | null>(null);
@@ -874,6 +905,8 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
       this.reproducibility = this.taskToEdit.reproducibility || '';
       this.assignee = (this.taskToEdit.assignee && this.taskToEdit.assignee !== 'Self') ? this.taskToEdit.assignee : 'Unassigned';
       this.dueDate = this.taskToEdit.due_date || '';
+      this.storyPoints = this.taskToEdit.story_points ?? null;
+      this.estimatedHours = this.taskToEdit.estimated_hours ?? null;
       this.labelsInput = (this.taskToEdit.labels || []).join(', ');
       if (this.taskToEdit.attachments && Array.isArray(this.taskToEdit.attachments)) {
         this.attachments.set([...this.taskToEdit.attachments]);
@@ -1089,6 +1122,8 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
           reproducibility: targetReproducibility,
           assignee: this.assignee,
           due_date: this.dueDate,
+          story_points: this.storyPoints !== null && this.storyPoints !== undefined && String(this.storyPoints) !== '' ? Number(this.storyPoints) : undefined,
+          estimated_hours: this.estimatedHours !== null && this.estimatedHours !== undefined && String(this.estimatedHours) !== '' ? Number(this.estimatedHours) : undefined,
           labels: parsedLabels,
           attachments: this.attachments(),
           parent_id: this.parentId || undefined,
@@ -1116,6 +1151,9 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
         reproducibility: targetReproducibility,
         assignee: this.assignee,
         due_date: this.dueDate,
+        story_points: this.storyPoints !== null && this.storyPoints !== undefined && String(this.storyPoints) !== '' ? Number(this.storyPoints) : undefined,
+        estimated_hours: this.estimatedHours !== null && this.estimatedHours !== undefined && String(this.estimatedHours) !== '' ? Number(this.estimatedHours) : undefined,
+        remaining_hours: this.estimatedHours !== null && this.estimatedHours !== undefined && String(this.estimatedHours) !== '' ? Number(this.estimatedHours) : undefined,
         labels: parsedLabels,
         attachments: this.attachments(),
         parent_id: this.parentId || undefined,

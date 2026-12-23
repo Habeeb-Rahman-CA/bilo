@@ -408,6 +408,10 @@ export class TaskService {
       position: targetPosition,
       is_next: taskData.is_next || false,
       completed: initialStatus.toLowerCase() === 'done' || initialStatus.toLowerCase() === 'completed',
+      story_points: taskData.story_points,
+      estimated_hours: taskData.estimated_hours,
+      remaining_hours: taskData.remaining_hours !== undefined ? taskData.remaining_hours : taskData.estimated_hours,
+      logged_hours: taskData.logged_hours ?? 0,
       parent_id: taskData.parent_id || undefined,
       milestone_id: taskData.milestone_id || undefined,
       sprint_id: taskData.sprint_id || undefined,
@@ -434,6 +438,10 @@ export class TaskService {
       assignee: newTask.assignee,
       due_date: newTask.due_date && newTask.due_date.trim() !== '' ? newTask.due_date : null,
       completed: newTask.completed,
+      story_points: newTask.story_points ?? null,
+      estimated_hours: newTask.estimated_hours ?? null,
+      remaining_hours: newTask.remaining_hours ?? null,
+      logged_hours: newTask.logged_hours ?? 0,
       parent_id: newTask.parent_id || null,
       milestone_id: newTask.milestone_id && isValidUuid(newTask.milestone_id) ? newTask.milestone_id : null,
       sprint_id: newTask.sprint_id && isValidUuid(newTask.sprint_id) ? newTask.sprint_id : null
@@ -1501,7 +1509,7 @@ export class TaskService {
       let { error } = await sb.from('tasks').upsert([cleanPayload]);
 
       if (error && error.code === 'PGRST204') {
-        const optionalCols = ['reporter', 'severity', 'reproducibility', 'is_app_report', 'report_category', 'attachments', 'milestone_id', 'sprint_id'];
+        const optionalCols = ['reporter', 'severity', 'reproducibility', 'is_app_report', 'report_category', 'attachments', 'milestone_id', 'sprint_id', 'story_points', 'estimated_hours', 'remaining_hours', 'logged_hours'];
         for (const col of optionalCols) delete cleanPayload[col];
         this.stripMissingColumn(cleanPayload, error);
         let retry = await sb.from('tasks').upsert([cleanPayload]);
@@ -1552,6 +1560,10 @@ export class TaskService {
         delete cleanUpdates.attachments;
         delete cleanUpdates.milestone_id;
         delete cleanUpdates.sprint_id;
+        delete cleanUpdates.story_points;
+        delete cleanUpdates.estimated_hours;
+        delete cleanUpdates.remaining_hours;
+        delete cleanUpdates.logged_hours;
         this.stripMissingColumn(cleanUpdates, error);
         let retry = await sb.from('tasks').update(cleanUpdates).eq('id', id);
         let retryCount = 0;
@@ -1786,5 +1798,25 @@ export class TaskService {
 
   isTaskBlocked(taskId: string): boolean {
     return this.getDependenciesForTask(taskId).some(d => d.isBlocking);
+  }
+
+  async logTaskHours(taskId: string, hoursToAdd: number): Promise<Task | null> {
+    if (!taskId || !hoursToAdd || hoursToAdd <= 0) return null;
+    const task = this.tasks().find(t => t.id === taskId);
+    if (!task) return null;
+
+    const currentLogged = Number(task.logged_hours || 0);
+    const nextLogged = Math.round((currentLogged + hoursToAdd) * 100) / 100;
+
+    const baseRemaining =
+      task.remaining_hours !== undefined && task.remaining_hours !== null
+        ? Number(task.remaining_hours)
+        : Math.max(0, Number(task.estimated_hours || 0) - currentLogged);
+    const nextRemaining = Math.max(0, Math.round((baseRemaining - hoursToAdd) * 100) / 100);
+
+    return await this.updateTask(taskId, {
+      logged_hours: nextLogged,
+      remaining_hours: nextRemaining
+    });
   }
 }
