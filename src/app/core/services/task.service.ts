@@ -421,6 +421,7 @@ export class TaskService {
       recurrence_interval: taskData.recurrence_interval,
       recurrence_unit: taskData.recurrence_unit,
       recurrence_end_date: taskData.recurrence_end_date || undefined,
+      custom_field_values: taskData.custom_field_values ? { ...taskData.custom_field_values } : undefined,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
@@ -455,7 +456,8 @@ export class TaskService {
       recurrence_rule: newTask.recurrence_rule || null,
       recurrence_interval: newTask.recurrence_interval ?? null,
       recurrence_unit: newTask.recurrence_unit || null,
-      recurrence_end_date: newTask.recurrence_end_date && newTask.recurrence_end_date.trim() !== '' ? newTask.recurrence_end_date : null
+      recurrence_end_date: newTask.recurrence_end_date && newTask.recurrence_end_date.trim() !== '' ? newTask.recurrence_end_date : null,
+      custom_field_values: newTask.custom_field_values || {}
     };
     // Only include project_id when it is a valid UUID — never send null which
     // violates the NOT NULL DB constraint and causes a 23502 error on upsert.
@@ -1573,7 +1575,7 @@ export class TaskService {
       let { error } = await sb.from('tasks').upsert([cleanPayload]);
 
       if (error && error.code === 'PGRST204') {
-        const optionalCols = ['reporter', 'severity', 'reproducibility', 'is_app_report', 'report_category', 'attachments', 'milestone_id', 'sprint_id', 'story_points', 'estimated_hours', 'remaining_hours', 'logged_hours', 'start_date', 'recurrence_rule', 'recurrence_interval', 'recurrence_unit', 'recurrence_end_date'];
+        const optionalCols = ['reporter', 'severity', 'reproducibility', 'is_app_report', 'report_category', 'attachments', 'milestone_id', 'sprint_id', 'story_points', 'estimated_hours', 'remaining_hours', 'logged_hours', 'start_date', 'recurrence_rule', 'recurrence_interval', 'recurrence_unit', 'recurrence_end_date', 'custom_field_values'];
         for (const col of optionalCols) delete cleanPayload[col];
         this.stripMissingColumn(cleanPayload, error);
         let retry = await sb.from('tasks').upsert([cleanPayload]);
@@ -1633,6 +1635,7 @@ export class TaskService {
         delete cleanUpdates.recurrence_interval;
         delete cleanUpdates.recurrence_unit;
         delete cleanUpdates.recurrence_end_date;
+        delete cleanUpdates.custom_field_values;
         this.stripMissingColumn(cleanUpdates, error);
         let retry = await sb.from('tasks').update(cleanUpdates).eq('id', id);
         let retryCount = 0;

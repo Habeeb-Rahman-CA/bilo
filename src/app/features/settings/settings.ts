@@ -6,13 +6,13 @@ import { WorkflowService } from '../../core/services/workflow.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { TaskService } from '../../core/services/task.service';
 import { PushNotificationService } from '../../core/services/push-notification.service';
-import { Project, Workflow } from '../../core/models/project.model';
+import { Project, Workflow, CustomFieldType } from '../../core/models/project.model';
 import { ProjectAccessModalComponent } from '../../shared/components/project-access-modal';
 import { ProjectModalComponent } from '../../shared/components/project-modal';
 import { ConfirmModalComponent } from '../../shared/components/confirm-modal';
 import { ColorPickerComponent } from '../../shared/components/color-picker';
 
-export type SettingsSection = 'overview' | 'workflow' | 'notifications';
+export type SettingsSection = 'overview' | 'workflow' | 'notifications' | 'custom_fields';
 
 @Component({
   selector: 'app-settings',
@@ -39,6 +39,7 @@ export type SettingsSection = 'overview' | 'workflow' | 'notifications';
             @switch (activeSection()) {
               @case ('workflow') { Status Workflow Configuration }
               @case ('notifications') { Push Notification Settings }
+              @case ('custom_fields') { Project Custom Fields }
               @default { Workspace Settings }
             }
           </h2>
@@ -208,6 +209,30 @@ export type SettingsSection = 'overview' | 'workflow' | 'notifications';
                     <span class="footer-hint">Manage permissions & triggers</span>
                     <button type="button" class="btn btn-secondary btn-xs">
                       Manage <i class="fi fi-rr-angle-small-right"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Card 3: Custom Fields -->
+                <div class="setting-nav-card paper-panel" (click)="activeSection.set('custom_fields')">
+                  <div class="nav-card-header">
+                    <div class="nav-card-icon text-cyan">
+                      <i class="fi fi-rr-apps-add"></i>
+                    </div>
+                    <div class="nav-card-info">
+                      <h4 class="nav-card-title">
+                        <span>Custom Fields</span>
+                        <span class="badge-mono text-cyan">{{ (proj.custom_fields || []).length }} FIELDS</span>
+                      </h4>
+                      <p class="nav-card-desc">
+                        Define project-specific fields: Text, Number, Boolean, Select, Multi-Select, Date, User, and URL.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="nav-card-footer">
+                    <span class="footer-hint">Environment, Component, Customer, Release, Team</span>
+                    <button type="button" class="btn btn-secondary btn-xs">
+                      Configure <i class="fi fi-rr-angle-small-right"></i>
                     </button>
                   </div>
                 </div>
@@ -402,6 +427,105 @@ export type SettingsSection = 'overview' | 'workflow' | 'notifications';
                     <i class="fi fi-rr-check"></i> Save Workflow Rules
                   </button>
                 </div>
+              </div>
+            }
+          }
+
+          <!-- SECTION 4: CUSTOM FIELDS PAGE -->
+          @case ('custom_fields') {
+            @if (activeProject(); as proj) {
+              <div class="settings-card paper-panel">
+                <div class="card-header">
+                  <div class="header-title">
+                    <i class="fi fi-rr-apps-add text-cyan"></i>
+                    <h3>Project Custom Fields</h3>
+                  </div>
+                  <span class="badge-mono text-cyan">{{ (proj.custom_fields || []).length }} DEFINED</span>
+                </div>
+
+                <p class="section-subtext">
+                  Add tailored metadata fields for tasks in <strong>{{ proj.name }}</strong> (e.g., Environment, Component, Customer, Release, Team).
+                </p>
+
+                <!-- Add New Custom Field Form -->
+                <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border-color); border-radius: 8px; margin-bottom: 16px;">
+                  <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                    <div style="flex: 1; min-width: 180px;">
+                      <label style="display: block; font-size: 0.7rem; color: var(--text-muted); margin-bottom: 4px;">FIELD NAME *</label>
+                      <input
+                        type="text"
+                        class="form-input font-mono"
+                        [(ngModel)]="newCustomFieldName"
+                        placeholder="e.g. Environment, Component, Customer..."
+                      />
+                    </div>
+                    <div style="min-width: 170px;">
+                      <label style="display: block; font-size: 0.7rem; color: var(--text-muted); margin-bottom: 4px;">FIELD TYPE</label>
+                      <select class="form-input font-mono" [(ngModel)]="newCustomFieldType">
+                        <option value="text">Text</option>
+                        <option value="number">Number</option>
+                        <option value="boolean">Boolean (Yes / No)</option>
+                        <option value="select">Select (Single)</option>
+                        <option value="multi_select">Multi-Select</option>
+                        <option value="date">Date</option>
+                        <option value="user">User</option>
+                        <option value="url">URL</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  @if (newCustomFieldType === 'select' || newCustomFieldType === 'multi_select') {
+                    <div>
+                      <label style="display: block; font-size: 0.7rem; color: var(--text-muted); margin-bottom: 4px;">OPTIONS (COMMA-SEPARATED)</label>
+                      <input
+                        type="text"
+                        class="form-input font-mono"
+                        [(ngModel)]="newCustomFieldOptions"
+                        placeholder="e.g. Production, Staging, Development"
+                      />
+                    </div>
+                  }
+
+                  <div style="display: flex; justify-content: flex-end;">
+                    <button
+                      type="button"
+                      class="btn btn-primary btn-sm font-mono"
+                      (click)="addProjectCustomField(proj.id)"
+                      [disabled]="!newCustomFieldName.trim()"
+                    >
+                      <i class="fi fi-rr-plus"></i> Add Custom Field
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Existing Custom Fields List -->
+                @if ((proj.custom_fields || []).length === 0) {
+                  <div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 0.8rem;">
+                    No custom fields defined for this project yet.
+                  </div>
+                } @else {
+                  <div style="display: flex; flex-direction: column; gap: 8px;">
+                    @for (field of proj.custom_fields || []; track field.id) {
+                      <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 6px;">
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                          <strong>{{ field.name }}</strong>
+                          <span class="badge-mono text-cyan">{{ field.type.replace('_', ' ').toUpperCase() }}</span>
+                          @if (field.options && field.options.length > 0) {
+                            <span style="font-size: 0.72rem; color: var(--text-muted);">({{ field.options.join(', ') }})</span>
+                          }
+                        </div>
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-xs text-rose"
+                          (click)="removeProjectCustomField(proj.id, field.id)"
+                          title="Delete custom field"
+                        >
+                          <i class="fi fi-rr-trash"></i>
+                        </button>
+                      </div>
+                    }
+                  </div>
+                }
               </div>
             }
           }
@@ -1512,6 +1636,31 @@ export class SettingsComponent {
 
   getWorkspaceCompletedTaskCount(projectId: string): number {
     return this.taskService.tasks().filter(t => t.project_id === projectId && (t.completed || t.status?.toLowerCase() === 'done')).length;
+  }
+
+  newCustomFieldName = '';
+  newCustomFieldType: CustomFieldType = 'text';
+  newCustomFieldOptions = '';
+
+  async addProjectCustomField(projectId: string) {
+    const name = this.newCustomFieldName.trim();
+    if (!name) return;
+    const options =
+      this.newCustomFieldType === 'select' || this.newCustomFieldType === 'multi_select'
+        ? this.newCustomFieldOptions.split(',').map(o => o.trim()).filter(Boolean)
+        : undefined;
+    await this.projectService.addCustomField(projectId, {
+      name,
+      type: this.newCustomFieldType,
+      options
+    });
+    this.newCustomFieldName = '';
+    this.newCustomFieldOptions = '';
+    this.newCustomFieldType = 'text';
+  }
+
+  async removeProjectCustomField(projectId: string, fieldId: string) {
+    await this.projectService.removeCustomField(projectId, fieldId);
   }
 
   getWorkspaceMemberCount(projectId: string): number {

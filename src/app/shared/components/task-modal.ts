@@ -6,7 +6,7 @@ import { ProjectService } from '../../core/services/project.service';
 import { WorkflowService } from '../../core/services/workflow.service';
 import { PlanningService } from '../../core/services/planning.service';
 import { TaskShareService } from '../../core/services/task-share.service';
-import { Task, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, RecurrenceRule, RecurrenceUnit, Workflow } from '../../core/models/project.model';
+import { Task, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, RecurrenceRule, RecurrenceUnit, CustomFieldDefinition, Workflow } from '../../core/models/project.model';
 import { DatePickerComponent } from './date-picker';
 import { SelectComponent, SelectOption } from './select';
 import { RichEditorComponent } from './rich-editor';
@@ -264,6 +264,68 @@ import { getTaskKey } from '../../core/utils/task-key.util';
                 placeholder="e.g. backend, security, priority"
               />
             </div>
+
+            <!-- Project Custom Fields -->
+            @if (projectCustomFields.length > 0) {
+              <div class="form-group" style="padding: 12px; border: 1px dashed var(--border-color); border-radius: 8px;">
+                <label class="form-label" style="margin-bottom: 8px;">CUSTOM FIELDS</label>
+                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+                  @for (cf of projectCustomFields; track cf.id) {
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label">{{ cf.name.toUpperCase() }}</label>
+                      @switch (cf.type) {
+                        @case ('text') {
+                          <input type="text" class="form-input" [ngModel]="customFieldValues[cf.id] ?? ''" (ngModelChange)="customFieldValues[cf.id] = $event" [name]="'cf_' + cf.id" />
+                        }
+                        @case ('number') {
+                          <input type="number" class="form-input" [ngModel]="customFieldValues[cf.id] ?? ''" (ngModelChange)="customFieldValues[cf.id] = $event === '' ? undefined : Number($event)" [name]="'cf_' + cf.id" />
+                        }
+                        @case ('boolean') {
+                          <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; cursor: pointer;">
+                            <input type="checkbox" [checked]="!!customFieldValues[cf.id]" (change)="customFieldValues[cf.id] = $any($event.target).checked" />
+                            <span>{{ customFieldValues[cf.id] ? 'Yes' : 'No' }}</span>
+                          </label>
+                        }
+                        @case ('select') {
+                          <select class="form-input" [ngModel]="customFieldValues[cf.id] ?? ''" (ngModelChange)="customFieldValues[cf.id] = $event" [name]="'cf_' + cf.id">
+                            <option value="">— Select —</option>
+                            @for (opt of cf.options || []; track opt) {
+                              <option [value]="opt">{{ opt }}</option>
+                            }
+                          </select>
+                        }
+                        @case ('multi_select') {
+                          <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                            @for (opt of cf.options || []; track opt) {
+                              <button
+                                type="button"
+                                class="btn btn-xs"
+                                [class.btn-primary]="isMultiSelected(cf.id, opt)"
+                                [class.btn-secondary]="!isMultiSelected(cf.id, opt)"
+                                (click)="toggleMultiSelect(cf.id, opt)"
+                              >{{ opt }}</button>
+                            }
+                          </div>
+                        }
+                        @case ('date') {
+                          <app-date-picker [value]="customFieldValues[cf.id] || ''" (valueChange)="customFieldValues[cf.id] = $event"></app-date-picker>
+                        }
+                        @case ('user') {
+                          <select class="form-input" [ngModel]="customFieldValues[cf.id] ?? ''" (ngModelChange)="customFieldValues[cf.id] = $event" [name]="'cf_' + cf.id">
+                            @for (u of assigneeOptions; track u.value) {
+                              <option [value]="u.value">{{ u.label }}</option>
+                            }
+                          </select>
+                        }
+                        @case ('url') {
+                          <input type="url" class="form-input" [ngModel]="customFieldValues[cf.id] ?? ''" (ngModelChange)="customFieldValues[cf.id] = $event" [name]="'cf_' + cf.id" placeholder="https://..." />
+                        }
+                      }
+                    </div>
+                  }
+                </div>
+              </div>
+            }
 
             <!-- Description -->
             <div class="form-group">
@@ -721,7 +783,27 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
   recurrenceInterval: number = 1;
   recurrenceUnit: RecurrenceUnit = 'weeks';
   recurrenceEndDate = '';
+  customFieldValues: Record<string, any> = {};
   labelsInput = '';
+  readonly Number = Number;
+
+  get projectCustomFields(): CustomFieldDefinition[] {
+    const proj = this.projectService.projects().find(p => p.id === this.projectId);
+    return proj?.custom_fields || [];
+  }
+
+  isMultiSelected(fieldId: string, option: string): boolean {
+    const arr = this.customFieldValues[fieldId];
+    return Array.isArray(arr) && arr.includes(option);
+  }
+
+  toggleMultiSelect(fieldId: string, option: string) {
+    const current = Array.isArray(this.customFieldValues[fieldId]) ? [...this.customFieldValues[fieldId]] : [];
+    const idx = current.indexOf(option);
+    if (idx >= 0) current.splice(idx, 1);
+    else current.push(option);
+    this.customFieldValues[fieldId] = current;
+  }
 
   recurrenceRuleOptions: SelectOption[] = [
     { value: 'none', label: 'Does not repeat' },
@@ -989,6 +1071,7 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
       this.recurrenceInterval = this.taskToEdit.recurrence_interval || 1;
       this.recurrenceUnit = this.taskToEdit.recurrence_unit || 'weeks';
       this.recurrenceEndDate = this.taskToEdit.recurrence_end_date || '';
+      this.customFieldValues = this.taskToEdit.custom_field_values ? { ...this.taskToEdit.custom_field_values } : {};
       this.labelsInput = (this.taskToEdit.labels || []).join(', ');
       if (this.taskToEdit.attachments && Array.isArray(this.taskToEdit.attachments)) {
         this.attachments.set([...this.taskToEdit.attachments]);
@@ -1215,7 +1298,8 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
           recurrence_rule: this.recurrenceRule !== 'none' ? this.recurrenceRule : undefined,
           recurrence_interval: this.recurrenceRule === 'custom' ? Math.max(1, Number(this.recurrenceInterval) || 1) : 1,
           recurrence_unit: this.recurrenceRule === 'custom' ? this.recurrenceUnit : undefined,
-          recurrence_end_date: this.recurrenceRule !== 'none' && this.recurrenceEndDate ? this.recurrenceEndDate : undefined
+          recurrence_end_date: this.recurrenceRule !== 'none' && this.recurrenceEndDate ? this.recurrenceEndDate : undefined,
+          custom_field_values: Object.keys(this.customFieldValues).length > 0 ? { ...this.customFieldValues } : undefined
         },
         this.initialUpdatedAt
       );
@@ -1250,7 +1334,8 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
         recurrence_rule: this.recurrenceRule !== 'none' ? this.recurrenceRule : undefined,
         recurrence_interval: this.recurrenceRule === 'custom' ? Math.max(1, Number(this.recurrenceInterval) || 1) : 1,
         recurrence_unit: this.recurrenceRule === 'custom' ? this.recurrenceUnit : undefined,
-        recurrence_end_date: this.recurrenceRule !== 'none' && this.recurrenceEndDate ? this.recurrenceEndDate : undefined
+        recurrence_end_date: this.recurrenceRule !== 'none' && this.recurrenceEndDate ? this.recurrenceEndDate : undefined,
+        custom_field_values: Object.keys(this.customFieldValues).length > 0 ? { ...this.customFieldValues } : undefined
       });
       resTask = created;
       if (created) {

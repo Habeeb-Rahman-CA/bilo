@@ -24,6 +24,15 @@ export interface ParsedTaskAttachment {
 }
 
 export type ProjectRole = 'owner' | 'admin' | 'member' | 'viewer';
+export type CustomFieldType = 'text' | 'number' | 'boolean' | 'select' | 'multi_select' | 'date' | 'user' | 'url';
+
+export interface CustomFieldDefinition {
+  id: string;
+  name: string;
+  type: CustomFieldType;
+  options?: string[];
+  required?: boolean;
+}
 export type GoalStatus = 'planned' | 'in_progress' | 'achieved' | 'at_risk' | 'cancelled';
 export type MilestoneStatus = 'planned' | 'active' | 'completed' | 'delayed';
 export type SprintStatus = 'planned' | 'active' | 'completed';
@@ -115,6 +124,7 @@ export interface Project {
   color: string;
   image_url?: string;
   icon?: string;
+  custom_fields?: CustomFieldDefinition[];
   created_at: string;
   updated_at: string;
 }
@@ -162,6 +172,7 @@ export interface Task {
   recurrence_interval?: number;
   recurrence_unit?: RecurrenceUnit;
   recurrence_end_date?: string;
+  custom_field_values?: Record<string, any>;
   created_at: string;
   updated_at: string;
 }

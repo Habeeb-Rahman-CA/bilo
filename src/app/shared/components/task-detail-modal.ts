@@ -9,7 +9,7 @@ import { TimeTrackerService } from '../../core/services/time-tracker.service';
 import { TaskShareService } from '../../core/services/task-share.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ProgressService } from '../../core/services/progress.service';
-import { Task, TaskComment, TaskStatusHistory, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, TaskRelationType, RecurrenceRule, RecurrenceUnit, Workflow } from '../../core/models/project.model';
+import { Task, TaskComment, TaskStatusHistory, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, TaskRelationType, RecurrenceRule, RecurrenceUnit, CustomFieldDefinition, Workflow } from '../../core/models/project.model';
 import { formatRecurrenceLabel } from '../../core/utils/recurrence.util';
 import { getTaskKey } from '../../core/utils/task-key.util';
 import { sanitizeLabels } from '../../core/utils/label.util';
@@ -512,6 +512,81 @@ import { LazyImageDirective } from '../directives/lazy-image.directive';
                   </div>
                 </div>
               </div>
+
+              <!-- Project Custom Fields Box -->
+              @if (projectCustomFields.length > 0) {
+                <div class="sub-items-box paper-panel font-mono">
+                  <div class="section-heading-row">
+                    <h4 class="section-heading">
+                      <i class="fi fi-rr-apps-add"></i> Custom Fields
+                      <span class="attachment-count-badge">{{ projectCustomFields.length }}</span>
+                    </h4>
+                  </div>
+
+                  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px;">
+                    @for (cf of projectCustomFields; track cf.id) {
+                      <div>
+                        <label class="meta-label" style="display: block; font-size: 0.68rem; margin-bottom: 4px;">{{ cf.name.toUpperCase() }}</label>
+                        @switch (cf.type) {
+                          @case ('text') {
+                            <input type="text" class="form-input" style="padding: 5px 8px; font-size: 0.78rem;" [ngModel]="getCustomFieldValue(cf.id) ?? ''" (change)="updateCustomFieldValue(cf.id, $any($event.target).value)" />
+                          }
+                          @case ('number') {
+                            <input type="number" class="form-input" style="padding: 5px 8px; font-size: 0.78rem;" [ngModel]="getCustomFieldValue(cf.id) ?? ''" (change)="updateCustomFieldValue(cf.id, $any($event.target).value === '' ? undefined : Number($any($event.target).value))" />
+                          }
+                          @case ('boolean') {
+                            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; cursor: pointer;">
+                              <input type="checkbox" [checked]="!!getCustomFieldValue(cf.id)" (change)="updateCustomFieldValue(cf.id, $any($event.target).checked)" />
+                              <span>{{ getCustomFieldValue(cf.id) ? 'Yes' : 'No' }}</span>
+                            </label>
+                          }
+                          @case ('select') {
+                            <select class="form-input" style="padding: 5px 8px; font-size: 0.78rem;" [ngModel]="getCustomFieldValue(cf.id) ?? ''" (ngModelChange)="updateCustomFieldValue(cf.id, $event)">
+                              <option value="">— Select —</option>
+                              @for (opt of cf.options || []; track opt) {
+                                <option [value]="opt">{{ opt }}</option>
+                              }
+                            </select>
+                          }
+                          @case ('multi_select') {
+                            <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                              @for (opt of cf.options || []; track opt) {
+                                <button
+                                  type="button"
+                                  class="btn btn-xs"
+                                  [class.btn-primary]="isCustomMultiSelected(cf.id, opt)"
+                                  [class.btn-secondary]="!isCustomMultiSelected(cf.id, opt)"
+                                  (click)="toggleCustomMultiSelect(cf.id, opt)"
+                                >{{ opt }}</button>
+                              }
+                            </div>
+                          }
+                          @case ('date') {
+                            <app-date-picker [value]="getCustomFieldValue(cf.id) || ''" (valueChange)="updateCustomFieldValue(cf.id, $event)"></app-date-picker>
+                          }
+                          @case ('user') {
+                            <select class="form-input" style="padding: 5px 8px; font-size: 0.78rem;" [ngModel]="getCustomFieldValue(cf.id) ?? ''" (ngModelChange)="updateCustomFieldValue(cf.id, $event)">
+                              @for (u of assigneeOptions; track u.value) {
+                                <option [value]="u.value">{{ u.label }}</option>
+                              }
+                            </select>
+                          }
+                          @case ('url') {
+                            <div style="display: flex; gap: 4px; align-items: center;">
+                              <input type="url" class="form-input" style="padding: 5px 8px; font-size: 0.78rem; flex: 1;" [ngModel]="getCustomFieldValue(cf.id) ?? ''" (change)="updateCustomFieldValue(cf.id, $any($event.target).value)" placeholder="https://..." />
+                              @if (getCustomFieldValue(cf.id)) {
+                                <a [href]="getCustomFieldValue(cf.id)" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-xs text-cyan" title="Open URL">
+                                  <i class="fi fi-rr-arrow-up-right-from-square"></i>
+                                </a>
+                              }
+                            </div>
+                          }
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
 
               <!-- Activity & Discussion Section with Tabs -->
               <div class="activity-section paper-panel">
@@ -2478,6 +2553,39 @@ export class TaskDetailModalComponent implements OnInit, OnDestroy {
       this.taskShareService.showToast(`Logged ${added}h on task.`);
     }
     this.manualLogHoursInput = null;
+  }
+
+  // --- Custom Fields ---
+
+  readonly Number = Number;
+
+  get projectCustomFields(): CustomFieldDefinition[] {
+    if (!this.task) return [];
+    const proj = this.projectService.projects().find(p => p.id === this.task.project_id);
+    return proj?.custom_fields || [];
+  }
+
+  getCustomFieldValue(fieldId: string): any {
+    return this.task?.custom_field_values?.[fieldId];
+  }
+
+  isCustomMultiSelected(fieldId: string, option: string): boolean {
+    const val = this.getCustomFieldValue(fieldId);
+    return Array.isArray(val) && val.includes(option);
+  }
+
+  async toggleCustomMultiSelect(fieldId: string, option: string) {
+    const val = this.getCustomFieldValue(fieldId);
+    const arr = Array.isArray(val) ? [...val] : [];
+    const idx = arr.indexOf(option);
+    if (idx >= 0) arr.splice(idx, 1);
+    else arr.push(option);
+    await this.updateCustomFieldValue(fieldId, arr);
+  }
+
+  async updateCustomFieldValue(fieldId: string, value: any) {
+    const nextValues = { ...(this.task?.custom_field_values || {}), [fieldId]: value };
+    await this.safeUpdateTask({ custom_field_values: nextValues });
   }
 
   get parentOptions(): SelectOption[] {

@@ -4,7 +4,7 @@ import { AuthService } from './auth.service';
 import { TaskService } from './task.service';
 import { WorkflowService } from './workflow.service';
 import { PlanningService } from './planning.service';
-import { Project, ProjectActivity, Task, ProjectMember, ProjectRole } from '../models/project.model';
+import { Project, ProjectActivity, Task, ProjectMember, ProjectRole, CustomFieldDefinition } from '../models/project.model';
 import { compressImageFile, MAX_ATTACHMENT_FILE_SIZE_BYTES } from '../utils/image-compressor.util';
 import { createSecureInviteToken, verifySecureInviteToken } from '../utils/invite-token.util';
 import { validateAndSanitizeProject } from '../utils/data-validator.util';
@@ -498,6 +498,7 @@ export class ProjectService {
         color: updatedProj.color,
         image_url: updatedProj.image_url,
         icon: updatedProj.icon,
+        custom_fields: updatedProj.custom_fields || [],
         updated_at: updatedProj.updated_at
       };
       try {
@@ -509,6 +510,7 @@ export class ProjectService {
         if (error && error.code === 'PGRST204') {
           delete updatePayload.image_url;
           delete updatePayload.icon;
+          delete updatePayload.custom_fields;
           const retry = await this.supabaseService.supabase
             .from('projects')
             .update(updatePayload)
@@ -531,6 +533,32 @@ export class ProjectService {
     if (!proj) return;
     const newStatus = proj.status === 'archived' ? 'active' : 'archived';
     await this.updateProject(id, { status: newStatus });
+  }
+
+  async addCustomField(projectId: string, field: Omit<CustomFieldDefinition, 'id'>): Promise<CustomFieldDefinition | null> {
+    const proj = this.projects().find(p => p.id === projectId);
+    if (!proj) return null;
+    const cleanName = (field.name || '').trim();
+    if (!cleanName) return null;
+
+    const newField: CustomFieldDefinition = {
+      id: crypto.randomUUID(),
+      name: cleanName,
+      type: field.type,
+      options: field.options && field.options.length > 0 ? field.options : undefined,
+      required: !!field.required
+    };
+    const nextFields = [...(proj.custom_fields || []), newField];
+    await this.updateProject(projectId, { custom_fields: nextFields });
+    return newField;
+  }
+
+  async removeCustomField(projectId: string, fieldId: string): Promise<boolean> {
+    const proj = this.projects().find(p => p.id === projectId);
+    if (!proj) return false;
+    const nextFields = (proj.custom_fields || []).filter(f => f.id !== fieldId);
+    await this.updateProject(projectId, { custom_fields: nextFields });
+    return true;
   }
 
   async deleteProject(id: string) {
