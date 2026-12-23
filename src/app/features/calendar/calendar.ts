@@ -1,16 +1,16 @@
 import { Component, signal, computed, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TaskService } from '../../core/services/task.service';
-import { ProjectService } from '../../core/services/project.service';
-import { WorkspaceService } from '../../core/services/workspace.service';
+import { TaskService } from '../../core/services/project/task.service';
+import { ProjectService } from '../../core/services/project/project.service';
+import { WorkspaceService } from '../../core/services/ui/workspace.service';
 import { Task } from '../../core/models/project.model';
-import { TaskDetailModalComponent } from '../../shared/components/task-detail-modal';
-import { TaskModalComponent } from '../../shared/components/task-modal';
-import { DatePickerComponent } from '../../shared/components/date-picker';
-import { GanttTimelineComponent } from '../../shared/components/gantt-timeline';
-import { getLocalDateString, isoToLocalDateString } from '../../core/utils/date.util';
-import { getTaskKey } from '../../core/utils/task-key.util';
+import { TaskDetailModalComponent } from '../../shared/components/modals/task-detail-modal';
+import { TaskModalComponent } from '../../shared/components/modals/task-modal';
+import { DatePickerComponent } from '../../shared/components/ui/date-picker';
+import { GanttTimelineComponent } from '../../shared/components/panels/gantt-timeline';
+import { getLocalDateString, isoToLocalDateString } from '../../core/utils/ui/date.util';
+import { getTaskKey } from '../../core/utils/task/task-key.util';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 
 export type WeekStartDay = 'sunday' | 'monday' | 'saturday';

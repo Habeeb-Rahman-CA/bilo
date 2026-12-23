@@ -1,14 +1,17 @@
 import { Component, signal, computed } from '@angular/core';
+import { formatDateTime } from '../../core/utils/ui/date.util';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TaskService } from '../../core/services/task.service';
-import { ProjectService } from '../../core/services/project.service';
-import { ProgressService } from '../../core/services/progress.service';
-import { ExcelExportService } from '../../core/services/excel-export.service';
+import { TaskService } from '../../core/services/project/task.service';
+import { ProjectService } from '../../core/services/project/project.service';
+import { ProgressService } from '../../core/services/ui/progress.service';
+import { ExcelExportService } from '../../core/services/integrations/excel-export.service';
+import { PortabilityService } from '../../core/services/integrations/portability.service';
+import { ImportSource } from '../../core/utils/project/portability.util';
 import { ExportWorkerPayload } from '../../core/workers/excel-export.worker';
 import { Task, Project } from '../../core/models/project.model';
-import { getTaskKey } from '../../core/utils/task-key.util';
-import { getLocalDateString } from '../../core/utils/date.util';
+import { getTaskKey } from '../../core/utils/task/task-key.util';
+import { getLocalDateString } from '../../core/utils/ui/date.util';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 
 @Component({
@@ -24,7 +27,16 @@ import { ScrollingModule } from '@angular/cdk/scrolling';
           <h2 class="view-header-title">Completed Work & Audit</h2>
         </div>
 
-        <div class="view-header-right font-mono">
+        <div class="view-header-right font-mono" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+          <button class="btn btn-secondary btn-sm" (click)="exportCsv()" title="Export workspace tasks as CSV">
+            <i class="fi fi-rr-file-csv"></i> CSV
+          </button>
+          <button class="btn btn-secondary btn-sm" (click)="exportJson()" title="Export full workspace backup as JSON">
+            <i class="fi fi-rr-brackets-curly"></i> JSON
+          </button>
+          <button class="btn btn-secondary btn-sm" (click)="exportPdf()" title="Generate printable PDF project report">
+            <i class="fi fi-rr-file-pdf"></i> PDF
+          </button>
           <button
             class="btn btn-primary btn-sm export-btn"
             [disabled]="isExporting()"
@@ -35,9 +47,34 @@ import { ScrollingModule } from '@angular/cdk/scrolling';
               <i class="fi fi-rr-spinner spinner-icon spinning"></i>
               <span class="btn-export-text">Exporting...</span>
             } @else {
-              <i class="fi fi-rr-file-excel"></i> <span class="btn-export-text">Export</span>
+              <i class="fi fi-rr-file-excel"></i> <span class="btn-export-text">Excel</span>
             }
           </button>
+        </div>
+      </div>
+
+      <!-- Universal Import Bar (CSV, Excel, JSON, Jira, Linear, Trello, GitHub Issues) -->
+      <div class="paper-panel font-mono" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; margin-bottom: 12px; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <i class="fi fi-rr-cloud-upload-alt text-cyan"></i>
+          <strong style="font-size: 0.78rem;">IMPORT TASKS</strong>
+          <span style="font-size: 0.72rem; color: var(--text-muted);">CSV, Excel (.xlsx), JSON, Jira, Linear, Trello, GitHub Issues</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <select class="form-input font-mono" style="padding: 4px 8px; font-size: 0.74rem; width: auto;" [(ngModel)]="importSource">
+            <option value="auto">Auto-Detect Source</option>
+            <option value="csv">CSV</option>
+            <option value="excel">Excel (.xlsx)</option>
+            <option value="json">Bilo JSON</option>
+            <option value="jira">Jira (CSV / JSON)</option>
+            <option value="linear">Linear (CSV / JSON)</option>
+            <option value="trello">Trello (JSON)</option>
+            <option value="github">GitHub Issues (CSV / JSON)</option>
+          </select>
+          <label class="btn btn-secondary btn-xs" style="cursor: pointer; margin: 0;">
+            <i class="fi fi-rr-upload"></i> {{ isImporting() ? 'Importing...' : 'Choose File' }}
+            <input type="file" accept=".csv,.json,.xlsx,.xls" style="display: none;" (change)="onImportFileSelected($event)" [disabled]="isImporting()" />
+          </label>
         </div>
       </div>
 
@@ -300,6 +337,63 @@ import { ScrollingModule } from '@angular/cdk/scrolling';
           </div>
         </div>
       }
+      <!-- Trash Bin / Recoverable Deletions Panel -->
+      <div class="paper-panel archive-box font-mono" style="margin-top: 14px;">
+        <div class="box-header" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <h3><i class="fi fi-rr-trash text-rose"></i> Trash Bin</h3>
+            <span class="badge-mono">{{ trashedTasks().length }} Items</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span style="font-size: 0.72rem; color: var(--text-muted);">Retention:</span>
+            <select
+              class="form-input font-mono"
+              style="padding: 3px 6px; font-size: 0.72rem; width: auto;"
+              [ngModel]="taskService.trashRetentionDays()"
+              (ngModelChange)="taskService.setTrashRetentionDays(+$event)"
+            >
+              <option [value]="7">7 days</option>
+              <option [value]="14">14 days</option>
+              <option [value]="30">30 days</option>
+              <option [value]="60">60 days</option>
+              <option [value]="90">90 days</option>
+            </select>
+            @if (trashedTasks().length > 0) {
+              <button class="btn btn-secondary btn-xs text-rose" (click)="emptyTrashBin()">
+                <i class="fi fi-rr-trash"></i> Empty Trash
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (trashedTasks().length === 0) {
+          <div style="padding: 16px; text-align: center; color: var(--text-muted); font-size: 0.78rem;">
+            Trash is empty. Deleted tasks are kept here for {{ taskService.trashRetentionDays() }} days before permanent removal.
+          </div>
+        } @else {
+          <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 14px;">
+            @for (t of trashedTasks(); track t.id) {
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 6px; flex-wrap: wrap;">
+                <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1;">
+                  <strong style="font-size: 0.8rem;">{{ t.title }}</strong>
+                  <span style="font-size: 0.68rem; color: var(--text-muted);">
+                    Deleted: {{ (t.deleted_at || '').slice(0, 16).replace('T', ' ') }} &bull;
+                    Expires in {{ taskService.getDaysUntilPermanentDelete(t) }}d
+                  </span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <button class="btn btn-secondary btn-xs text-emerald" (click)="restoreTrashedTask(t)">
+                    <i class="fi fi-rr-rotate-left"></i> Restore
+                  </button>
+                  <button class="btn btn-ghost btn-xs text-rose" (click)="permanentlyDeleteTrashedTask(t)" title="Delete permanently">
+                    <i class="fi fi-rr-trash"></i> Delete Permanently
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
     </div>
   `,
   styles: [`
@@ -689,8 +783,73 @@ export class ArchiveComponent {
     public taskService: TaskService,
     public projectService: ProjectService,
     public progressService?: ProgressService,
-    private excelExportService?: ExcelExportService
+    private excelExportService?: ExcelExportService,
+    private portabilityService?: PortabilityService
   ) { }
+
+  importSource: ImportSource = 'auto';
+  isImporting = signal<boolean>(false);
+
+  trashedTasks = computed(() => {
+    const activeProjId = this.projectService.activeProject()?.id;
+    return this.taskService.trashedTasks().filter(t => !activeProjId || t.project_id === activeProjId);
+  });
+
+  async restoreTrashedTask(task: Task) {
+    const restored = await this.taskService.restoreFromTrash(task.id);
+    if (restored) {
+      this.restoreToastMessage.set(`Restored "${restored.title}" from Trash!`);
+    }
+  }
+
+  async permanentlyDeleteTrashedTask(task: Task) {
+    const ok = await this.taskService.permanentlyDeleteTask(task.id);
+    if (ok) {
+      this.restoreToastMessage.set(`Permanently deleted "${task.title}".`);
+    }
+  }
+
+  async emptyTrashBin() {
+    const count = await this.taskService.emptyTrash(this.projectService.activeProject()?.id);
+    if (count > 0) {
+      this.restoreToastMessage.set(`Permanently deleted ${count} task(s) from Trash.`);
+    }
+  }
+
+  exportCsv() {
+    const activeProj = this.projectService.activeProject();
+    const tasks = this.taskService.tasks().filter(t => !activeProj?.id || t.project_id === activeProj.id);
+    this.portabilityService?.downloadCsv(tasks, activeProj?.slug || 'workspace');
+  }
+
+  exportJson() {
+    this.portabilityService?.downloadJson(this.projectService.activeProject()?.id);
+  }
+
+  exportPdf() {
+    this.portabilityService?.openPdfReport(this.projectService.activeProject()?.id);
+  }
+
+  async onImportFileSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input?.files?.[0];
+    if (!file || !this.portabilityService) return;
+
+    this.isImporting.set(true);
+    try {
+      const res = await this.portabilityService.importFromFile(
+        file,
+        this.importSource,
+        this.projectService.activeProject()?.id
+      );
+      this.restoreToastMessage.set(`Imported ${res.importedCount} task(s) from ${res.detectedSource}!`);
+    } catch (e: any) {
+      this.restoreToastMessage.set(`Import failed: ${e?.message || 'Invalid file format'}`);
+    } finally {
+      this.isImporting.set(false);
+      input.value = '';
+    }
+  }
 
   // Completed tasks state & signals
   taskSearchQuery = signal<string>('');
@@ -1031,7 +1190,6 @@ export class ArchiveComponent {
   }
 
   formatDate(iso: string): string {
-    if (!iso) return '';
-    return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return formatDateTime(iso, '');
   }
 }

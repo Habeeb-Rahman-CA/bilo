@@ -21,6 +21,11 @@
 </div>
 } @else if (authService.isAuthenticated()) {
 <div class="app-shell">
+  <!-- WCAG 2.1 AA Skip Link & Screen-Reader Live Regions -->
+  <a href="#main-workspace" class="skip-to-main-link">Skip to main content</a>
+  <div class="sr-only" aria-live="polite" aria-atomic="true">{{ a11y?.politeMessage() }}</div>
+  <div class="sr-only" role="alert" aria-live="assertive" aria-atomic="true">{{ a11y?.assertiveMessage() }}</div>
+
   <!-- Top Bar Header: System Name (Left), Command Palette Search (Middle), Help Icon (Right) -->
   <header class="app-header paper-panel">
     <!-- Left End: System Name Logo -->
@@ -63,6 +68,18 @@
           <button class="btn btn-ghost btn-xs text-amber retry-conn-btn" (click)="retryConnection()" [disabled]="retryingConnection()" title="Retry network connection">
             <i class="fi fi-rr-refresh" [class.spin]="retryingConnection()"></i> {{ retryingConnection() ? 'Retrying...' : 'Retry' }}
           </button>
+        </span>
+      }
+
+      <!-- Live Online Presence Indicator -->
+      @if (realtimeService && realtimeService.onlineMembers().length > 0) {
+        <span
+          class="badge-mono badge-emerald desktop-only"
+          [title]="'Online now: ' + realtimeService.onlineMembers().length + ' member(s)'"
+          style="display: inline-flex; align-items: center; gap: 5px;"
+        >
+          <span class="status-dot dot-emerald"></span>
+          <span>{{ realtimeService.onlineMembers().length }} LIVE</span>
         </span>
       }
 
@@ -283,7 +300,7 @@
     </aside>
 
     <!-- Main Active Workspace View -->
-    <main class="app-main">
+    <main id="main-workspace" tabindex="-1" class="app-main" aria-label="Primary Workspace">
       <!-- Mobile PWA Pull-to-Refresh Indicator Banner -->
       <div
         class="pull-to-refresh-indicator paper-panel font-mono"
@@ -534,8 +551,105 @@
   </div>
   }
 
+  <!-- Sync / API Failure Interactive Banner (e.g. Sync failed — BIL-102 UPDATE_TASK — Retry / View details) -->
+  @if (errorMonitor?.activeSyncAlert(); as alert) {
+    <div
+      class="sync-error-banner paper-panel font-mono"
+      role="alert"
+      style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 1rem; border-bottom: 1px solid rgba(244, 63, 94, 0.45); background: rgba(244, 63, 94, 0.12); color: #fda4af; font-size: 0.76rem; flex-wrap: wrap;"
+    >
+      <div style="display: flex; align-items: center; gap: 0.5rem;">
+        <i class="fi fi-rr-triangle-warning text-rose"></i>
+        <span>
+          <strong>Sync failed</strong>
+          @if (alert.entityKey || alert.operation) {
+            — <code>{{ alert.entityKey || 'ITEM' }} {{ alert.operation || 'SYNC' }}</code>
+          }
+          : {{ alert.message }}
+        </span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 0.45rem;">
+        @if (alert.hasRetry) {
+          <button
+            type="button"
+            class="btn btn-primary btn-xs font-mono"
+            [disabled]="errorMonitor?.retryingEventId() === alert.id"
+            (click)="errorMonitor?.retryEvent(alert.id)"
+          >
+            <i class="fi fi-rr-refresh"></i>
+            {{ errorMonitor?.retryingEventId() === alert.id ? 'Retrying...' : 'Retry' }}
+          </button>
+        }
+        <button
+          type="button"
+          class="btn btn-secondary btn-xs font-mono"
+          (click)="errorMonitor?.selectedEventForDetails?.set(alert)"
+        >
+          View details
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost btn-xs"
+          (click)="errorMonitor?.dismissEvent(alert.id)"
+          title="Dismiss alert"
+        >
+          <i class="fi fi-rr-cross"></i>
+        </button>
+      </div>
+    </div>
+  }
+
   <!-- Progress Overlay Indicator -->
   <app-progress-overlay />
+
+  <!-- Error Details Modal -->
+  @if (errorMonitor?.selectedEventForDetails?.(); as errDetail) {
+    <div
+      class="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Error Details"
+      style="z-index: 3000;"
+      (click)="errorMonitor?.selectedEventForDetails?.set(null)"
+    >
+      <div
+        class="modal-card paper-panel font-mono"
+        style="max-width: 560px;"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="modal-header">
+          <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <i class="fi fi-rr-triangle-warning text-rose"></i>
+            <h3>Error Details — {{ errDetail.entityKey || errDetail.category.toUpperCase() }} {{ errDetail.operation || '' }}</h3>
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs" (click)="errorMonitor?.selectedEventForDetails?.set(null)">
+            <i class="fi fi-rr-cross"></i>
+          </button>
+        </div>
+        <div style="padding: 1rem; display: flex; flex-direction: column; gap: 0.65rem; font-size: 0.78rem;">
+          <div><strong>Category:</strong> {{ errDetail.category.toUpperCase() }}</div>
+          <div><strong>Timestamp:</strong> {{ errDetail.timestamp | date:'medium' }}</div>
+          <div><strong>Message:</strong> {{ errDetail.message }}</div>
+          @if (errDetail.details) {
+            <div>
+              <strong>Diagnostic Details:</strong>
+              <pre style="margin-top: 0.35rem; padding: 0.65rem; background: var(--bg-surface-subtle); border: 1px solid var(--border-subtle); border-radius: 4px; overflow-x: auto; max-height: 220px; font-size: 0.7rem;">{{ errDetail.details }}</pre>
+            </div>
+          }
+        </div>
+        <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1rem; border-top: 1px solid var(--border-subtle);">
+          @if (errDetail.hasRetry) {
+            <button type="button" class="btn btn-primary btn-sm" (click)="errorMonitor?.retryEvent(errDetail.id)">
+              <i class="fi fi-rr-refresh"></i> Retry Operation
+            </button>
+          }
+          <button type="button" class="btn btn-secondary btn-sm" (click)="errorMonitor?.selectedEventForDetails?.set(null)">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  }
 </div>
 } @else {
   @if (showAuthPage()) {

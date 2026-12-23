@@ -1,29 +1,31 @@
 import { Component, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { PlanningService } from '../../core/services/planning.service';
-import { ProjectService } from '../../core/services/project.service';
-import { TaskService } from '../../core/services/task.service';
-import { WorkspaceService } from '../../core/services/workspace.service';
-import { ToastService } from '../../core/services/toast.service';
+import { PlanningService } from '../../core/services/project/planning.service';
+import { ProjectService } from '../../core/services/project/project.service';
+import { TaskService } from '../../core/services/project/task.service';
+import { WorkspaceService } from '../../core/services/ui/workspace.service';
+import { ToastService } from '../../core/services/ui/toast.service';
 import {
   ProjectGoal,
   ProjectMilestone,
   ProjectSprint,
+  ProjectRelease,
   GoalStatus,
   MilestoneStatus,
+  ReleaseStatus,
   Task,
   TaskType
 } from '../../core/models/project.model';
-import { getTaskKey } from '../../core/utils/task-key.util';
-import { SelectComponent, SelectOption } from '../../shared/components/select';
-import { DatePickerComponent } from '../../shared/components/date-picker';
-import { ColorPickerComponent } from '../../shared/components/color-picker';
-import { ConfirmModalComponent } from '../../shared/components/confirm-modal';
-import { TaskModalComponent } from '../../shared/components/task-modal';
-import { TaskDetailModalComponent } from '../../shared/components/task-detail-modal';
+import { getTaskKey } from '../../core/utils/task/task-key.util';
+import { SelectComponent, SelectOption } from '../../shared/components/ui/select';
+import { DatePickerComponent } from '../../shared/components/ui/date-picker';
+import { ColorPickerComponent } from '../../shared/components/ui/color-picker';
+import { ConfirmModalComponent } from '../../shared/components/modals/confirm-modal';
+import { TaskModalComponent } from '../../shared/components/modals/task-modal';
+import { TaskDetailModalComponent } from '../../shared/components/modals/task-detail-modal';
 
-type PlanningTab = 'goals' | 'roadmap' | 'milestones' | 'epics' | 'sprints';
+type PlanningTab = 'goals' | 'roadmap' | 'milestones' | 'epics' | 'sprints' | 'releases';
 type RoadmapViewMode = 'timeline' | 'quarters';
 type RoadmapItemFilter = 'all' | 'milestones' | 'epics';
 
@@ -151,6 +153,10 @@ interface RoadmapQuarterGroup {
           <i class="fi fi-rr-refresh"></i> Sprints
           <span class="tab-count">{{ projectSprints().length }}</span>
         </button>
+        <button class="planning-tab-btn" [class.active]="activeTab() === 'releases'" (click)="activeTab.set('releases')">
+          <i class="fi fi-rr-tags"></i> Releases
+          <span class="tab-count">{{ projectReleases().length }}</span>
+        </button>
 
         <div class="tabs-flow-hint desktop-only">
           <span>Project &rarr; Goals &rarr; Roadmap &rarr; Milestones &rarr; Epics &rarr; Tasks</span>
@@ -210,6 +216,45 @@ interface RoadmapQuarterGroup {
                     </div>
                     <div class="progress-track">
                       <div class="progress-fill" [style.width.%]="gp.percent" [style.background]="goal.color"></div>
+                    </div>
+                  </div>
+
+                  <!-- Measurable Objectives / Key Results -->
+                  <div class="linked-list">
+                    <div class="linked-list-header">
+                      <span>OBJECTIVES ({{ (goal.objectives || []).length }})</span>
+                    </div>
+                    @if ((goal.objectives || []).length > 0) {
+                      <div style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px;">
+                        @for (obj of goal.objectives || []; track obj.id) {
+                          <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border-radius: 5px; font-size: 0.75rem;">
+                            <label style="display: flex; align-items: center; gap: 6px; flex: 1; cursor: pointer;">
+                              <input type="checkbox" [checked]="obj.completed" (change)="toggleGoalObjective(goal.id, obj.id)" />
+                              <span [class.completed-text]="obj.completed">{{ obj.title }}</span>
+                            </label>
+                            <button type="button" class="btn btn-ghost btn-xs text-rose" style="padding: 1px 4px;" (click)="removeGoalObjective(goal.id, obj.id)" title="Remove objective">
+                              <i class="fi fi-rr-cross-small"></i>
+                            </button>
+                          </div>
+                        }
+                      </div>
+                    }
+                    <div style="display: flex; gap: 6px; align-items: center;">
+                      <input
+                        type="text"
+                        class="form-input font-mono"
+                        style="flex: 1; padding: 4px 8px; font-size: 0.74rem;"
+                        [ngModel]="goalObjectiveInputs()[goal.id] || ''"
+                        (ngModelChange)="setGoalObjectiveInput(goal.id, $event)"
+                        (keydown.enter)="addGoalObjective(goal.id)"
+                        placeholder="Add objective (e.g. 95% test coverage)..."
+                      />
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-xs"
+                        (click)="addGoalObjective(goal.id)"
+                        [disabled]="!(goalObjectiveInputs()[goal.id] || '').trim()"
+                      >+ Add</button>
                     </div>
                   </div>
 
@@ -811,6 +856,191 @@ interface RoadmapQuarterGroup {
         </div>
       }
 
+      <!-- ==================== TAB 6: RELEASES / VERSIONS ==================== -->
+      @if (activeTab() === 'releases') {
+        <div class="planning-section">
+          <div class="epics-toolbar paper-panel">
+            <div>
+              <h3 class="section-subtitle">Releases &amp; Version Management</h3>
+              <span class="text-muted">Plan versions, assign issues, track readiness, and generate release notes.</span>
+            </div>
+            <button class="btn btn-primary btn-sm" (click)="openReleaseModal()">
+              <i class="fi fi-rr-plus"></i> Create Release
+            </button>
+          </div>
+
+          @if (projectReleases().length === 0) {
+            <div class="empty-state paper-panel">
+              <i class="fi fi-rr-tags empty-icon text-cyan"></i>
+              <h3>No Releases Yet</h3>
+              <p>Create a release (e.g. Release v1.2.0), assign issues, track progress, and publish release notes.</p>
+              <button class="btn btn-primary btn-sm" (click)="openReleaseModal()">
+                <i class="fi fi-rr-plus"></i> Create First Release
+              </button>
+            </div>
+          } @else {
+            <!-- Active & Planned Releases -->
+            <div class="milestones-list">
+              @for (rel of openReleases(); track rel.id) {
+                @let rp = getReleaseProgress(rel.id);
+                @let relTasks = getTasksForRelease(rel.id);
+                <div class="milestone-card paper-panel" style="border-left-color: #06b6d4;">
+                  <div class="card-top-row">
+                    <div class="card-title-group">
+                      <span class="color-dot" style="background: #06b6d4;"></span>
+                      <h3 class="card-title">{{ rel.name }}</h3>
+                      <span class="status-pill" [ngClass]="'status-' + rel.status">{{ formatStatus(rel.status) }}</span>
+                    </div>
+                    <div class="card-actions">
+                      <button class="btn btn-secondary btn-xs" (click)="autoGenerateNotes(rel)" title="Generate release notes from assigned issues">
+                        <i class="fi fi-rr-document"></i> Generate Notes
+                      </button>
+                      <button class="btn btn-primary btn-xs" (click)="publishRelease(rel)">
+                        <i class="fi fi-rr-rocket"></i> Publish Release
+                      </button>
+                      <button class="btn btn-ghost btn-xs" (click)="openReleaseModal(rel)" title="Edit Release">
+                        <i class="fi fi-rr-edit"></i>
+                      </button>
+                      <button class="btn btn-ghost btn-xs text-rose" (click)="confirmDeleteRelease(rel)" title="Delete Release">
+                        <i class="fi fi-rr-trash"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="card-meta-row">
+                    @if (rel.target_date) {
+                      <span class="meta-chip"><i class="fi fi-rr-calendar"></i> Target: {{ rel.target_date }}</span>
+                    }
+                    <span class="meta-chip"><i class="fi fi-rr-checkbox"></i> {{ rp.completed }}/{{ rp.total }} issues completed ({{ rp.percent }}%)</span>
+                  </div>
+
+                  <div class="progress-track" style="margin-bottom: 10px;">
+                    <div class="progress-fill" [style.width.%]="rp.percent" style="background: #06b6d4;"></div>
+                  </div>
+
+                  <!-- Assign Task to Release -->
+                  @if (unassignedReleaseTaskOptions().length > 0) {
+                    <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap;">
+                      <div style="flex: 1; min-width: 200px;">
+                        <app-select
+                          [options]="unassignedReleaseTaskOptions()"
+                          [value]="releaseTaskPicker()[rel.id] || ''"
+                          (valueChange)="setReleaseTaskPicker(rel.id, $event)"
+                          placeholder="Assign task to this release..."
+                          [compact]="true"
+                        ></app-select>
+                      </div>
+                      <button class="btn btn-secondary btn-xs" (click)="addPickedTaskToRelease(rel.id)" [disabled]="!releaseTaskPicker()[rel.id]">
+                        <i class="fi fi-rr-plus"></i> Assign Issue
+                      </button>
+                    </div>
+                  }
+
+                  @if (relTasks.length > 0) {
+                    <div class="ms-tasks-list">
+                      @for (t of relTasks; track t.id) {
+                        <div class="ms-task-row" (click)="selectedTask.set(t)">
+                          <span class="task-type-tag" [ngClass]="'type-' + t.type">{{ t.type.toUpperCase() }}</span>
+                          <span class="task-key-tag">{{ getTaskKeyStr(t) }}</span>
+                          <span class="ms-task-title" [class.completed-text]="t.completed">{{ t.title }}</span>
+                          <span class="badge-mono">{{ t.status }}</span>
+                          <button class="btn btn-ghost btn-xs text-muted" (click)="removeTaskFromRelease(t.id, $event)" title="Unassign from release">
+                            <i class="fi fi-rr-cross-small"></i>
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  } @else {
+                    <div class="linked-empty">No issues assigned to this release yet.</div>
+                  }
+
+                  @if (rel.release_notes) {
+                    <div style="margin-top: 10px; padding: 10px; border-radius: 6px; background: var(--bg-secondary, rgba(148, 163, 184, 0.08)); font-size: 0.74rem; white-space: pre-wrap;">{{ rel.release_notes }}</div>
+                  }
+                </div>
+              }
+            </div>
+
+            <!-- Release History -->
+            @if (publishedReleases().length > 0) {
+              <div style="margin-top: 20px;">
+                <h3 class="section-subtitle" style="margin-bottom: 10px;">Release History</h3>
+                <div class="milestones-list">
+                  @for (rel of publishedReleases(); track rel.id) {
+                    @let rp = getReleaseProgress(rel.id);
+                    <div class="milestone-card paper-panel" style="border-left-color: #10b981;">
+                      <div class="card-top-row">
+                        <div class="card-title-group">
+                          <h3 class="card-title">{{ rel.name }}</h3>
+                          <span class="status-pill status-completed">{{ rel.status }}</span>
+                        </div>
+                        <div class="card-actions">
+                          <span class="badge-mono text-emerald">{{ rp.completed }}/{{ rp.total }} issues</span>
+                          <button class="btn btn-ghost btn-xs" (click)="openReleaseModal(rel)" title="View / Edit Release Notes">
+                            <i class="fi fi-rr-edit"></i>
+                          </button>
+                          <button class="btn btn-ghost btn-xs text-rose" (click)="confirmDeleteRelease(rel)" title="Delete Release">
+                            <i class="fi fi-rr-trash"></i>
+                          </button>
+                        </div>
+                      </div>
+                      <div class="card-meta-row">
+                        @if (rel.released_at) {
+                          <span class="meta-chip"><i class="fi fi-rr-calendar"></i> Released: {{ rel.released_at.slice(0, 10) }}</span>
+                        } @else if (rel.target_date) {
+                          <span class="meta-chip"><i class="fi fi-rr-calendar"></i> Target: {{ rel.target_date }}</span>
+                        }
+                      </div>
+                      @if (rel.release_notes) {
+                        <div style="margin-top: 8px; padding: 10px; border-radius: 6px; background: var(--bg-secondary, rgba(148, 163, 184, 0.08)); font-size: 0.74rem; white-space: pre-wrap;">{{ rel.release_notes }}</div>
+                      }
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          }
+        </div>
+      }
+
+      <!-- ==================== RELEASE MODAL ==================== -->
+      @if (releaseModalOpen()) {
+        <div class="modal-backdrop" (click)="closeReleaseModal()">
+          <div class="modal-dialog paper-panel font-mono" (click)="$event.stopPropagation()">
+            <div class="modal-header">
+              <h3>{{ editingRelease() ? 'Edit Release' : 'Create Release' }}</h3>
+              <button class="btn btn-ghost btn-xs" (click)="closeReleaseModal()"><i class="fi fi-rr-cross"></i></button>
+            </div>
+            <form (ngSubmit)="saveRelease()" class="modal-body">
+              <div class="form-group">
+                <label class="form-label">RELEASE / VERSION NAME *</label>
+                <input type="text" class="form-input" [(ngModel)]="releaseForm.name" name="relName" placeholder="e.g. Release v1.2.0" required />
+              </div>
+              <div class="form-row">
+                <div class="form-group half">
+                  <label class="form-label">STATUS</label>
+                  <app-select [options]="releaseStatusOptions" [(value)]="releaseForm.status" placeholder="Select status..."></app-select>
+                </div>
+                <div class="form-group half">
+                  <label class="form-label">TARGET DATE</label>
+                  <app-date-picker [value]="releaseForm.target_date" (valueChange)="releaseForm.target_date = $event" placeholder="Target date..."></app-date-picker>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">RELEASE NOTES</label>
+                <textarea class="form-input" rows="5" [(ngModel)]="releaseForm.release_notes" name="relNotes" placeholder="Changelog, highlights, breaking changes..."></textarea>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-ghost btn-sm" (click)="closeReleaseModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm" [disabled]="!releaseForm.name.trim()">
+                  {{ editingRelease() ? 'Save Changes' : 'Create Release' }}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      }
+
       <!-- ==================== GOAL MODAL ==================== -->
       @if (goalModalOpen()) {
         <div class="modal-backdrop" (click)="closeGoalModal()">
@@ -943,7 +1173,7 @@ interface RoadmapQuarterGroup {
       @if (pendingDelete(); as del) {
         <app-confirm-modal
           [isOpen]="true"
-          [title]="del.type === 'goal' ? 'Delete Goal' : del.type === 'milestone' ? 'Delete Milestone' : 'Delete Sprint'"
+          [title]="del.type === 'goal' ? 'Delete Goal' : del.type === 'milestone' ? 'Delete Milestone' : del.type === 'sprint' ? 'Delete Sprint' : 'Delete Release'"
           [message]="'Are you sure you want to delete &quot;' + del.title + '&quot;? Linked items will be unlinked but not deleted.'"
           confirmText="Delete"
           type="danger"
@@ -1757,7 +1987,24 @@ export class PlanningComponent {
   createTaskMilestoneId = signal<string>('');
   createTaskDefaultType = signal<TaskType>('task');
   selectedTask = signal<Task | null>(null);
-  pendingDelete = signal<{ type: 'goal' | 'milestone' | 'sprint'; id: string; title: string } | null>(null);
+  pendingDelete = signal<{ type: 'goal' | 'milestone' | 'sprint' | 'release'; id: string; title: string } | null>(null);
+
+  // Release modals & picker state
+  releaseModalOpen = signal<boolean>(false);
+  editingRelease = signal<ProjectRelease | null>(null);
+  releaseTaskPicker = signal<Record<string, string>>({});
+  releaseForm = {
+    name: '',
+    status: 'planned' as ReleaseStatus,
+    target_date: '',
+    release_notes: ''
+  };
+  readonly releaseStatusOptions: SelectOption[] = [
+    { value: 'planned', label: 'Planned' },
+    { value: 'in_progress', label: 'In Progress' },
+    { value: 'released', label: 'Released' },
+    { value: 'archived', label: 'Archived' }
+  ];
 
   // Sprint modals & picker state
   sprintModalOpen = signal<boolean>(false);
@@ -1765,6 +2012,26 @@ export class PlanningComponent {
   endingSprint = signal<ProjectSprint | null>(null);
   carryOverTargetSprintId = '';
   sprintTaskPicker = signal<Record<string, string>>({});
+  goalObjectiveInputs = signal<Record<string, string>>({});
+
+  setGoalObjectiveInput(goalId: string, val: string) {
+    this.goalObjectiveInputs.update(m => ({ ...m, [goalId]: val }));
+  }
+
+  async addGoalObjective(goalId: string) {
+    const text = (this.goalObjectiveInputs()[goalId] || '').trim();
+    if (!text) return;
+    await this.planningService.addGoalObjective(goalId, text);
+    this.setGoalObjectiveInput(goalId, '');
+  }
+
+  async toggleGoalObjective(goalId: string, objectiveId: string) {
+    await this.planningService.toggleGoalObjective(goalId, objectiveId);
+  }
+
+  async removeGoalObjective(goalId: string, objectiveId: string) {
+    await this.planningService.removeGoalObjective(goalId, objectiveId);
+  }
 
   sprintForm = {
     name: '',
@@ -1823,6 +2090,17 @@ export class PlanningComponent {
       .sort((a, b) => (a.status === 'active' ? -1 : b.status === 'active' ? 1 : 0))
   );
   completedSprints = computed(() => this.projectSprints().filter(s => s.status === 'completed'));
+  projectReleases = computed(() => this.planningService.getReleasesForProject(this.activeProjectId()));
+  openReleases = computed(() => this.projectReleases().filter(r => r.status !== 'released' && r.status !== 'archived'));
+  publishedReleases = computed(() => this.projectReleases().filter(r => r.status === 'released' || r.status === 'archived'));
+  unassignedReleaseTaskOptions = computed<SelectOption[]>(() =>
+    this.projectTasks()
+      .filter(t => !t.release_id)
+      .map(t => ({
+        value: t.id,
+        label: `[${this.getTaskKeyStr(t)}] ${t.title}`
+      }))
+  );
   unassignedBacklogOptions = computed<SelectOption[]>(() =>
     this.projectTasks()
       .filter(t => !t.sprint_id && !t.completed && t.status.toLowerCase() !== 'done')
@@ -2257,11 +2535,108 @@ export class PlanningComponent {
     } else if (del.type === 'milestone') {
       await this.planningService.deleteMilestone(del.id);
       this.toastService.success(`Milestone "${del.title}" deleted.`);
-    } else {
+    } else if (del.type === 'sprint') {
       await this.planningService.deleteSprint(del.id);
       this.toastService.success(`Sprint "${del.title}" deleted.`);
+    } else {
+      await this.planningService.deleteRelease(del.id);
+      this.toastService.success(`Release "${del.title}" deleted.`);
     }
     this.pendingDelete.set(null);
+  }
+
+  // --- Release Actions ---
+
+  getReleaseProgress(releaseId: string) {
+    return this.planningService.getReleaseProgress(releaseId, this.projectTasks());
+  }
+
+  getTasksForRelease(releaseId: string): Task[] {
+    return this.planningService.getTasksForRelease(releaseId, this.projectTasks());
+  }
+
+  openReleaseModal(rel?: ProjectRelease) {
+    if (rel) {
+      this.editingRelease.set(rel);
+      this.releaseForm = {
+        name: rel.name,
+        status: rel.status,
+        target_date: rel.target_date || '',
+        release_notes: rel.release_notes || ''
+      };
+    } else {
+      this.editingRelease.set(null);
+      this.releaseForm = {
+        name: '',
+        status: 'planned',
+        target_date: '',
+        release_notes: ''
+      };
+    }
+    this.releaseModalOpen.set(true);
+  }
+
+  closeReleaseModal() {
+    this.releaseModalOpen.set(false);
+    this.editingRelease.set(null);
+  }
+
+  async saveRelease() {
+    const name = this.releaseForm.name.trim();
+    if (!name) return;
+    const editing = this.editingRelease();
+    if (editing) {
+      await this.planningService.updateRelease(editing.id, {
+        name,
+        status: this.releaseForm.status,
+        target_date: this.releaseForm.target_date || undefined,
+        release_notes: this.releaseForm.release_notes
+      });
+      this.toastService.success(`Release "${name}" updated.`);
+    } else {
+      await this.planningService.createRelease({
+        project_id: this.activeProjectId(),
+        name,
+        status: this.releaseForm.status,
+        target_date: this.releaseForm.target_date || undefined,
+        release_notes: this.releaseForm.release_notes
+      });
+      this.toastService.success(`Release "${name}" created.`);
+    }
+    this.closeReleaseModal();
+  }
+
+  async autoGenerateNotes(rel: ProjectRelease) {
+    const notes = this.planningService.generateReleaseNotes(rel.id, this.projectTasks());
+    await this.planningService.updateRelease(rel.id, { release_notes: notes });
+    this.toastService.success(`Generated release notes for ${rel.name}.`);
+  }
+
+  async publishRelease(rel: ProjectRelease) {
+    await this.planningService.publishRelease(rel.id);
+    this.toastService.success(`Published ${rel.name}!`);
+  }
+
+  confirmDeleteRelease(rel: ProjectRelease) {
+    this.pendingDelete.set({ type: 'release', id: rel.id, title: rel.name });
+  }
+
+  setReleaseTaskPicker(releaseId: string, taskId: string) {
+    this.releaseTaskPicker.update(m => ({ ...m, [releaseId]: taskId }));
+  }
+
+  async addPickedTaskToRelease(releaseId: string) {
+    const tid = this.releaseTaskPicker()[releaseId];
+    if (!tid) return;
+    await this.planningService.assignTaskToRelease(tid, releaseId);
+    this.setReleaseTaskPicker(releaseId, '');
+    this.toastService.success('Issue assigned to release.');
+  }
+
+  async removeTaskFromRelease(taskId: string, event: Event) {
+    event.stopPropagation();
+    await this.planningService.assignTaskToRelease(taskId, undefined);
+    this.toastService.success('Issue unassigned from release.');
   }
 
   // --- Sprint Actions ---

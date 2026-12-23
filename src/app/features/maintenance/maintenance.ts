@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { BiloLogoComponent } from '../../shared/components/bilo-logo';
+import { BiloLogoComponent } from '../../shared/components/ui/bilo-logo';
 
 @Component({
   selector: 'app-maintenance',

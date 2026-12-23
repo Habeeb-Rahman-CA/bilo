@@ -1,7 +1,7 @@
-import { Component, signal, computed, ElementRef, ViewChild, HostListener, OnInit } from '@angular/core';
+import { Component, signal, computed, effect, ElementRef, ViewChild, HostListener, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { WorkspaceService, WorkspaceSection } from './core/services/workspace.service';
-import { UpdateService } from './core/services/update.service';
+import { WorkspaceService, WorkspaceSection } from './core/services/ui/workspace.service';
+import { UpdateService } from './core/services/platform/update.service';
 import { TodayComponent } from './features/today/today';
 import { TasksComponent } from './features/tasks/tasks';
 import { BacklogComponent } from './features/backlog/backlog';
@@ -9,38 +9,42 @@ import { CalendarComponent } from './features/calendar/calendar';
 import { ArchiveComponent } from './features/archive/archive';
 import { SettingsComponent } from './features/settings/settings';
 import { PlanningComponent } from './features/planning/planning';
-import { CommandPaletteComponent } from './shared/components/command-palette';
-import { ShortcutsModalComponent } from './shared/components/shortcuts-modal';
-import { TaskModalComponent } from './shared/components/task-modal';
+import { CommandPaletteComponent } from './shared/components/ui/command-palette';
+import { ShortcutsModalComponent } from './shared/components/modals/shortcuts-modal';
+import { TaskModalComponent } from './shared/components/modals/task-modal';
 
-import { TaskShareService } from './core/services/task-share.service';
-import { PushNotificationService } from './core/services/push-notification.service';
-import { ToastService } from './core/services/toast.service';
-import { ThemeService } from './core/services/theme.service';
-import { AuthService } from './core/services/auth.service';
-import { SupabaseService } from './core/services/supabase.service';
-import { ProjectService } from './core/services/project.service';
-import { TaskDetailModalComponent } from './shared/components/task-detail-modal';
-import { PushNotificationModalComponent } from './shared/components/push-notification-modal';
-import { BiloLogoComponent } from './shared/components/bilo-logo';
-import { AuthModalComponent } from './shared/components/auth-modal';
-import { ProjectAccessModalComponent } from './shared/components/project-access-modal';
-import { WorkspaceSwitcherComponent } from './shared/components/workspace-switcher';
-import { ProjectModalComponent } from './shared/components/project-modal';
-import { JoinWorkspaceModalComponent } from './shared/components/join-workspace-modal';
-import { ReportIssueModalComponent } from './shared/components/report-issue-modal';
-import { EditProfileModalComponent } from './shared/components/edit-profile-modal';
+import { TaskShareService } from './core/services/ui/task-share.service';
+import { PushNotificationService } from './core/services/platform/push-notification.service';
+import { ToastService } from './core/services/ui/toast.service';
+import { ThemeService } from './core/services/ui/theme.service';
+import { AuthService } from './core/services/auth/auth.service';
+import { SupabaseService } from './core/services/auth/supabase.service';
+import { RealtimeService } from './core/services/auth/realtime.service';
+import { ErrorMonitorService } from './core/services/platform/error-monitor.service';
+import { A11yAnnouncerService } from './core/services/platform/a11y-announcer.service';
+import { ProjectService } from './core/services/project/project.service';
+import { TaskDetailModalComponent } from './shared/components/modals/task-detail-modal';
+import { PushNotificationModalComponent } from './shared/components/modals/push-notification-modal';
+import { BiloLogoComponent } from './shared/components/ui/bilo-logo';
+import { AuthModalComponent } from './shared/components/modals/auth-modal';
+import { ProjectAccessModalComponent } from './shared/components/modals/project-access-modal';
+import { WorkspaceSwitcherComponent } from './shared/components/ui/workspace-switcher';
+import { ProjectModalComponent } from './shared/components/modals/project-modal';
+import { JoinWorkspaceModalComponent } from './shared/components/modals/join-workspace-modal';
+import { ReportIssueModalComponent } from './shared/components/modals/report-issue-modal';
+import { EditProfileModalComponent } from './shared/components/modals/edit-profile-modal';
 import { AuthPageComponent } from './features/auth/auth-page';
 import { LandingPageComponent } from './features/landing/landing-page';
-import { TaskService } from './core/services/task.service';
+import { TaskService } from './core/services/project/task.service';
 import { Task, ProjectRole, Project } from './core/models/project.model';
-import { verifySecureInviteToken, VerifiedInvitePayload } from './core/utils/invite-token.util';
-import { isValidUuid } from './core/utils/uuid.util';
-import { registerOpenPopover, unregisterOpenPopover, ClosablePopover } from './shared/components/select';
+import { verifySecureInviteToken, VerifiedInvitePayload } from './core/utils/security/invite-token.util';
+import { parseIncomingDeepLink } from './core/utils/ui/pwa-deeplink.util';
+import { isValidUuid } from './core/utils/ui/uuid.util';
+import { registerOpenPopover, unregisterOpenPopover, ClosablePopover } from './shared/components/ui/select';
 
 import { MaintenanceComponent } from './features/maintenance/maintenance';
 
-import { ProgressOverlayComponent } from './shared/components/progress-overlay';
+import { ProgressOverlayComponent } from './shared/components/ui/progress-overlay';
 
 @Component({
   selector: 'app-root',
@@ -74,7 +78,7 @@ import { ProgressOverlayComponent } from './shared/components/progress-overlay';
   styleUrl: './app.css'
 })
 export class App implements OnInit {
-  readonly appVersion = 'v2.0.12';
+  readonly appVersion = 'v2.1.0';
   sidebarCollapsed = signal<boolean>(false);
   mobileMenuOpen = signal<boolean>(false);
   editingSharedTask = signal<Task | null>(null);
@@ -145,8 +149,22 @@ export class App implements OnInit {
     public authService: AuthService,
     public projectService: ProjectService,
     public taskService: TaskService,
-    public supabaseService: SupabaseService
-  ) {}
+    public supabaseService: SupabaseService,
+    public realtimeService?: RealtimeService,
+    public errorMonitor?: ErrorMonitorService,
+    public a11y?: A11yAnnouncerService
+  ) {
+    effect(() => {
+      const user = this.authService.user();
+      const projId = this.projectService.activeProject()?.id;
+      const ws = this.workspaceService.activeWorkspace();
+      if (user?.id && projId) {
+        this.realtimeService?.connectToProject(projId, ws);
+      } else {
+        this.realtimeService?.disconnect();
+      }
+    });
+  }
 
   @HostListener('window:touchstart', ['$event'])
   onAppTouchStart(e: TouchEvent) {
@@ -266,6 +284,64 @@ export class App implements OnInit {
 
   async ngOnInit() {
     this.checkIncomingInviteLink();
+    this.handleIncomingPwaDeepLink();
+    this.registerServiceWorkerActionListener();
+  }
+
+  private registerServiceWorkerActionListener() {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
+      const payload = event?.data;
+      if (payload?.type === 'NOTIFICATION_ACTION' && payload.taskId) {
+        this.executeTaskDeepLinkAction(payload.taskId, payload.action === 'mark_done' ? 'done' : 'open');
+      }
+    });
+  }
+
+  private async handleIncomingPwaDeepLink() {
+    if (typeof window === 'undefined') return;
+    const parsed = parseIncomingDeepLink(window.location.search, window.location.hash);
+    if (!parsed) return;
+
+    if (parsed.type === 'workspace') {
+      this.workspaceService.setWorkspace(parsed.workspace as any);
+    } else if (parsed.type === 'new_task') {
+      this.workspaceService.setWorkspace('03 TASKS');
+    } else if (parsed.type === 'share_target') {
+      const activeProj = this.projectService.activeProject() || this.projectService.projects()[0];
+      if (activeProj) {
+        await this.taskService.createTask({
+          project_id: activeProj.id,
+          title: parsed.title,
+          description: parsed.description,
+          status: 'To Do',
+          priority: 'medium',
+          type: 'task'
+        });
+        this.workspaceService.setWorkspace('03 TASKS');
+        this.taskShareService.showToast(`Created task from shared content: "${parsed.title}"`);
+      }
+    } else if (parsed.type === 'task') {
+      await this.executeTaskDeepLinkAction(parsed.taskId, parsed.action);
+    }
+
+    try {
+      const cleanUrl = window.location.origin + window.location.pathname;
+      window.history.replaceState({}, document.title, cleanUrl);
+    } catch {}
+  }
+
+  private async executeTaskDeepLinkAction(taskId: string, action: 'open' | 'done') {
+    const task = this.taskService.tasks().find(t => t.id === taskId);
+    if (!task) return;
+
+    if (action === 'done') {
+      await this.taskService.updateTask(task.id, { status: 'Done', completed: true });
+      this.taskShareService.showToast(`Marked "${task.title}" as Done!`);
+    } else {
+      this.workspaceService.setWorkspace('03 TASKS');
+      this.taskShareService.showToast(`Opened task: "${task.title}"`);
+    }
   }
 
   async checkIncomingInviteLink() {

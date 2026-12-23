@@ -910,3 +910,43 @@ textarea:focus-visible,
     display: inline-flex !important;
   }
 }
+
+
+/* ==========================================================================
+   WCAG 2.1 AA Accessibility Utilities: Skip Link & Global Reduced Motion
+   ========================================================================== */
+
+.skip-to-main-link {
+  position: fixed;
+  top: -100px;
+  left: 1rem;
+  z-index: 9999;
+  padding: 0.6rem 1rem;
+  background: var(--text-main);
+  color: var(--bg-canvas);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  border-radius: var(--radius-xs);
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+
+.skip-to-main-link:focus {
+  top: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

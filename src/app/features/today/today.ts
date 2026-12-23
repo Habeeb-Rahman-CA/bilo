@@ -1,20 +1,23 @@
 import { Component, signal, computed, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TaskService } from '../../core/services/task.service';
-import { ProjectService } from '../../core/services/project.service';
-import { WorkspaceService } from '../../core/services/workspace.service';
-import { WorkflowService } from '../../core/services/workflow.service';
+import { TaskService } from '../../core/services/project/task.service';
+import { ProjectService } from '../../core/services/project/project.service';
+import { WorkspaceService } from '../../core/services/ui/workspace.service';
+import { WorkflowService } from '../../core/services/project/workflow.service';
 import { Task } from '../../core/models/project.model';
-import { isDueSoon } from '../../core/utils/date.util';
-import { TaskDetailModalComponent } from '../../shared/components/task-detail-modal';
-import { TaskModalComponent } from '../../shared/components/task-modal';
-import { ActivityModalComponent } from '../../shared/components/activity-modal';
+import { isDueSoon, formatDateTime } from '../../core/utils/ui/date.util';
+import { UiTabsComponent, UiTabOption } from '../../shared/components/ui/ui-tabs';
+import { TaskDetailModalComponent } from '../../shared/components/modals/task-detail-modal';
+import { TaskModalComponent } from '../../shared/components/modals/task-modal';
+import { ActivityModalComponent } from '../../shared/components/modals/activity-modal';
+import { ProjectAnalyticsPanelComponent } from '../../shared/components/panels/project-analytics-panel';
+import { MyWorkPanelComponent } from '../../shared/components/panels/my-work-panel';
 
 @Component({
   selector: 'app-today',
   standalone: true,
-  imports: [CommonModule, FormsModule, TaskDetailModalComponent, TaskModalComponent, ActivityModalComponent],
+  imports: [CommonModule, FormsModule, TaskDetailModalComponent, TaskModalComponent, ActivityModalComponent, ProjectAnalyticsPanelComponent, MyWorkPanelComponent, UiTabsComponent],
   template: `
     <div class="today-workspace">
       <!-- Top Header Strip -->
@@ -24,12 +27,22 @@ import { ActivityModalComponent } from '../../shared/components/activity-modal';
           <h2 class="view-header-title font-mono">{{ todayDateFormatted() }}</h2>
         </div>
 
-        <div class="view-header-right">
+        <div class="view-header-right" style="display: flex; align-items: center; gap: 0.65rem;">
+          <app-ui-tabs
+            [options]="todayTabOptions"
+            [value]="todayTab()"
+            (valueChange)="todayTab.set($event)"
+            ariaLabel="Today workspace views"
+          />
           <button class="btn btn-primary btn-sm desktop-only" (click)="workspaceService.openCreateTaskModal()">
             <i class="fi fi-rr-plus"></i> New Task
           </button>
         </div>
       </div>
+
+      @if (todayTab() === 'my_work') {
+        <app-my-work-panel (selectTask)="activeDetailTask.set($event)" />
+      } @else {
 
       <!-- ROW 1: 4 Stat Cards (Last 7 Days & Due Soon) -->
       @if (taskService.loading()) {
@@ -532,6 +545,10 @@ import { ActivityModalComponent } from '../../shared/components/activity-modal';
         </div>
       </div>
     }
+
+      <!-- Project Analytics Panel -->
+      <app-project-analytics-panel />
+      }
 
       <!-- Task Modals -->
       @if (showNewTaskModal()) {
@@ -1459,6 +1476,11 @@ import { ActivityModalComponent } from '../../shared/components/activity-modal';
   `]
 })
 export class TodayComponent implements OnInit, OnDestroy {
+  todayTab = signal<'my_work' | 'overview'>('my_work');
+  readonly todayTabOptions: UiTabOption<'my_work' | 'overview'>[] = [
+    { value: 'my_work', label: 'My Work', icon: 'fi fi-rr-user-check text-cyan' },
+    { value: 'overview', label: 'Overview', icon: 'fi fi-rr-chart-pie text-amber' }
+  ];
   showNewTaskModal = signal<boolean>(false);
   showActivityModal = signal<boolean>(false);
   activeDetailTask = signal<Task | null>(null);
@@ -1905,7 +1927,6 @@ export class TodayComponent implements OnInit, OnDestroy {
   }
 
   formatDate(iso: string): string {
-    if (!iso) return '';
-    return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return formatDateTime(iso, '');
   }
 }

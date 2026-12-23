@@ -2,7 +2,7 @@
 
 ## 1. Executive Overview
 
-This document serves as the complete technical API reference for **bilo**, detailing Angular state signals, service method signatures, utility functions, offline sync mechanisms, and backend Supabase PostgreSQL database schemas with Row-Level Security (RLS).
+This document serves as the complete technical API reference for **bilo**, detailing Angular state signals, service method signatures, utility functions, network-only Supabase persistence, external REST API routes, webhooks, and Row-Level Security (RLS).
 
 ---
 
@@ -182,24 +182,16 @@ class TaskShareService {
 
 ---
 
-### 2.7 SyncService
-`src/app/core/services/sync.service.ts`
+### 2.7 SupabaseService & RealtimeService
+`src/app/core/services/auth/supabase.service.ts` & `realtime.service.ts`
 
-Monitors offline/online network status and manages the offline mutation retry queue.
+Monitors live network connectivity (`isOnline` signal) and manages Supabase Realtime `postgres_changes` subscriptions + live workspace presence.
 
 #### Reactive Signals
 | Signal | Type | Description |
 | :--- | :--- | :--- |
 | `isOnline` | `Signal<boolean>` | True when network connection is active. |
-| `pendingSyncQueue` | `Signal<SyncOperation[]>` | Array of queued mutations waiting for online reconnection. |
-
-#### Methods Signature
-```typescript
-class SyncService {
-  queueOperation(op: SyncOperation): void;
-  syncLocalDataWithSupabase(): Promise<void>;
-}
-```
+| `onlineMembers` | `Signal<RealtimePresenceMember[]>` | Live users active in the current project workspace. |
 
 ---
 
@@ -295,3 +287,49 @@ create policy "Individual user task access"
     using (auth.uid() = user_id)
     with check (auth.uid() = user_id);
 ```
+
+
+---
+
+## 6. External REST API & Webhooks (`supabase/functions/bilo-api`)
+
+Authenticate requests using a project-scoped API key generated under **06 SETTINGS → API & Webhooks**:
+```http
+Authorization: Bearer bilo_live_<your_key>
+```
+
+### 6.1 Projects API
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/projects` | List projects authorized for the API key |
+| `GET` | `/projects/:id` | Get project metadata |
+| `PATCH` | `/projects/:id` | Update project name, description, or status |
+
+### 6.2 Tasks API
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/projects/:id/tasks` | List all active (non-trashed) tasks in a project |
+| `POST` | `/projects/:id/tasks` | Create a new task (dispatches `task.created`) |
+| `GET` | `/tasks/:id` | Fetch a single task |
+| `PATCH` | `/tasks/:id` | Update a task (dispatches `task.updated`, `task.completed`, `task.assigned`) |
+| `DELETE` | `/tasks/:id` | Soft-delete task (moves to Trash) |
+
+### 6.3 Comments API
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/tasks/:id/comments` | List chronological comments on a task |
+| `POST` | `/tasks/:id/comments` | Create a comment on a task (dispatches `comment.created`) |
+| `DELETE` | `/comments/:id` | Delete a comment |
+
+### 6.4 Outbound Webhooks
+Supported events:
+- `task.created`
+- `task.updated`
+- `task.completed`
+- `task.assigned`
+- `comment.created`
+
+Each HTTP `POST` delivery includes:
+- `X-Bilo-Event`: Event name (e.g. `task.completed`)
+- `X-Bilo-Delivery`: Unique UUID for delivery idempotency
+- `X-Bilo-Signature`: `sha256=<hex>` HMAC-SHA256 signature of the raw JSON body (when a signing secret is configured)

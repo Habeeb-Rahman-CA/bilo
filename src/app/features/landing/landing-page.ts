@@ -1,7 +1,7 @@
 import { Component, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ThemeService } from '../../core/services/theme.service';
-import { BiloLogoComponent } from '../../shared/components/bilo-logo';
+import { ThemeService } from '../../core/services/ui/theme.service';
+import { BiloLogoComponent } from '../../shared/components/ui/bilo-logo';
 
 @Component({
   selector: 'app-landing-page',
@@ -353,7 +353,7 @@ import { BiloLogoComponent } from '../../shared/components/bilo-logo';
       <footer class="landing-footer paper-panel">
         <div class="footer-left">
           <app-bilo-logo size="sm" [showText]="true"></app-bilo-logo>
-          <span class="footer-version">&bull; v2.0.12</span>
+          <span class="footer-version">&bull; v2.1.0</span>
         </div>
 
         <div class="footer-center text-muted">

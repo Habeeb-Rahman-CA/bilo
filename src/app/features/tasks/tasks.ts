@@ -2,17 +2,18 @@ import { Component, signal, computed, effect, OnInit, OnDestroy, AfterViewInit, 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DragDropModule, CdkDragDrop, CdkDragStart, CdkDragEnd, CdkDragMove, CdkDrag, CdkDragHandle } from '@angular/cdk/drag-drop';
-import { TaskService } from '../../core/services/task.service';
-import { ProjectService } from '../../core/services/project.service';
-import { WorkflowService } from '../../core/services/workflow.service';
-import { WorkspaceService } from '../../core/services/workspace.service';
-import { TaskShareService } from '../../core/services/task-share.service';
+import { TaskService } from '../../core/services/project/task.service';
+import { ProjectService } from '../../core/services/project/project.service';
+import { WorkflowService } from '../../core/services/project/workflow.service';
+import { WorkspaceService } from '../../core/services/ui/workspace.service';
+import { TaskShareService } from '../../core/services/ui/task-share.service';
+import { A11yAnnouncerService } from '../../core/services/platform/a11y-announcer.service';
 import { Project, Task, Workflow } from '../../core/models/project.model';
-import { getTaskKey } from '../../core/utils/task-key.util';
-import { compareDueDates, getLocalDateString } from '../../core/utils/date.util';
-import { TaskModalComponent } from '../../shared/components/task-modal';
-import { TaskDetailModalComponent } from '../../shared/components/task-detail-modal';
-import { SelectComponent, SelectOption } from '../../shared/components/select';
+import { getTaskKey } from '../../core/utils/task/task-key.util';
+import { compareDueDates, getLocalDateString } from '../../core/utils/ui/date.util';
+import { TaskModalComponent } from '../../shared/components/modals/task-modal';
+import { TaskDetailModalComponent } from '../../shared/components/modals/task-detail-modal';
+import { SelectComponent, SelectOption } from '../../shared/components/ui/select';
 
 @Component({
   selector: 'app-tasks',
@@ -189,7 +190,7 @@ import { SelectComponent, SelectOption } from '../../shared/components/select';
           </button>
         </div>
       } @else {
-        @if (activeColumns().length > 3) {
+        @if (activeColumns().length > 1) {
           <div class="column-quick-nav font-mono paper-panel">
             <span class="quick-nav-label"><i class="fi fi-rr-list text-cyan"></i> WORKFLOW COLUMNS ({{ activeColumns().length }}):</span>
             <div class="quick-nav-chips">
@@ -197,6 +198,7 @@ import { SelectComponent, SelectOption } from '../../shared/components/select';
                 <button
                   type="button"
                   class="col-nav-chip"
+                  [class.active]="activeMobileColumnId() === col.id"
                   (click)="scrollToColumn(col.id)"
                   [title]="'Jump to column ' + col.name"
                 >
@@ -263,13 +265,33 @@ import { SelectComponent, SelectOption } from '../../shared/components/select';
                 @for (t of getColumnTasks(col.name); track t.id) {
                   <div
                     class="task-card paper-panel"
+                    tabindex="0"
+                    role="article"
+                    [attr.aria-label]="getTaskKeyStr(t) + ': ' + t.title + ', status ' + col.name + ', priority ' + (t.priority || 'medium') + '. Press Enter to open, Shift+Left or Shift+Right to move column.'"
+                    [class.swipe-done-preview]="swipingTaskId() === t.id && swipeOffsetX() > 45"
+                    [class.swipe-next-preview]="swipingTaskId() === t.id && swipeOffsetX() < -45"
+                    [style.transform]="swipingTaskId() === t.id ? 'translateX(' + swipeOffsetX() + 'px)' : null"
                     cdkDrag
                     [cdkDragData]="t"
                     (cdkDragStarted)="onDragStarted($event)"
                     (cdkDragMoved)="onDragMoved($event)"
                     (cdkDragEnded)="onDragEnded()"
+                    (touchstart)="onCardTouchStart($event, t)"
+                    (touchmove)="onCardTouchMove($event, t)"
+                    (touchend)="onCardTouchEnd(t, col)"
+                    (keydown)="onCardKeydown($event, t, col)"
                     (click)="openDetailModal(t)"
                   >
+                    @if (swipingTaskId() === t.id && swipeOffsetX() > 45) {
+                      <div class="swipe-hint-pill swipe-right-pill font-mono">
+                        <i class="fi fi-rr-check"></i> Release to Mark Done
+                      </div>
+                    }
+                    @if (swipingTaskId() === t.id && swipeOffsetX() < -45) {
+                      <div class="swipe-hint-pill swipe-left-pill font-mono">
+                        <i class="fi fi-rr-arrow-right"></i> Release to Advance Stage
+                      </div>
+                    }
                     <!-- Card Top Row: Issue Type, Key, Priority, Drag Handle -->
                     <div class="card-top font-mono">
                       <div class="type-badge-wrap">
@@ -952,6 +974,48 @@ import { SelectComponent, SelectOption } from '../../shared/components/select';
       .filter-group {
         flex-shrink: 0;
       }
+      .kanban-board {
+        scroll-snap-type: x mandatory;
+        -webkit-overflow-scrolling: touch;
+        gap: 0.75rem;
+        padding-bottom: 1rem;
+      }
+      .kanban-column {
+        flex: 0 0 86vw !important;
+        min-width: 86vw !important;
+        max-width: 86vw !important;
+        scroll-snap-align: start;
+      }
+      .col-nav-chip.active {
+        border-color: var(--accent-cyan, #06b6d4);
+        background: rgba(6, 182, 212, 0.14);
+      }
+    }
+    .task-card.swipe-done-preview {
+      border-color: #22c55e;
+      box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.4);
+    }
+    .task-card.swipe-next-preview {
+      border-color: #06b6d4;
+      box-shadow: 0 0 0 1px rgba(6, 182, 212, 0.4);
+    }
+    .swipe-hint-pill {
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      margin-bottom: 0.35rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+    .swipe-right-pill {
+      background: rgba(34, 197, 94, 0.15);
+      color: #4ade80;
+    }
+    .swipe-left-pill {
+      background: rgba(6, 182, 212, 0.15);
+      color: #22d3ee;
     }
   `]
 })
@@ -960,6 +1024,11 @@ export class TasksComponent implements OnInit, OnDestroy, AfterViewInit {
   canScrollRight = signal<boolean>(false);
   offScreenLeftCount = signal<number>(0);
   offScreenRightCount = signal<number>(0);
+  activeMobileColumnId = signal<string | null>(null);
+  swipingTaskId = signal<string | null>(null);
+  swipeOffsetX = signal<number>(0);
+  private touchStartX = 0;
+  private touchStartY = 0;
 
   @ViewChild('kanbanBoardContainer') kanbanBoardContainer?: ElementRef<HTMLDivElement>;
 
@@ -1081,7 +1150,8 @@ export class TasksComponent implements OnInit, OnDestroy, AfterViewInit {
     public projectService: ProjectService,
     public workflowService: WorkflowService,
     public workspaceService: WorkspaceService,
-    public taskShareService: TaskShareService
+    public taskShareService: TaskShareService,
+    public a11y?: A11yAnnouncerService
   ) {
     effect(() => {
       const filters = {
@@ -1609,12 +1679,110 @@ export class TasksComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   scrollToColumn(columnId: string): void {
+    this.activeMobileColumnId.set(columnId);
     if (typeof document !== 'undefined') {
       const el = document.getElementById(`col-${columnId}`);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
       }
     }
+  }
+
+  onCardTouchStart(event: TouchEvent, task: Task): void {
+    if (!event.touches || event.touches.length !== 1) return;
+    this.touchStartX = event.touches[0].clientX;
+    this.touchStartY = event.touches[0].clientY;
+    this.swipingTaskId.set(task.id);
+    this.swipeOffsetX.set(0);
+  }
+
+  onCardTouchMove(event: TouchEvent, task: Task): void {
+    if (this.swipingTaskId() !== task.id || !event.touches || event.touches.length !== 1) return;
+    const dx = event.touches[0].clientX - this.touchStartX;
+    const dy = event.touches[0].clientY - this.touchStartY;
+    if (Math.abs(dy) > Math.abs(dx) && Math.abs(dx) < 20) {
+      this.swipingTaskId.set(null);
+      this.swipeOffsetX.set(0);
+      return;
+    }
+    const clamped = Math.max(-110, Math.min(110, dx));
+    this.swipeOffsetX.set(clamped);
+  }
+
+  async onCardTouchEnd(task: Task, currentCol: Workflow): Promise<void> {
+    const dx = this.swipeOffsetX();
+    const activeId = this.swipingTaskId();
+    this.swipingTaskId.set(null);
+    this.swipeOffsetX.set(0);
+
+    if (activeId !== task.id) return;
+
+    if (dx > 70) {
+      await this.taskService.updateTask(task.id, { status: 'Done', completed: true });
+      this.taskShareService.showToast(`Marked "${task.title}" as Done`);
+    } else if (dx < -70) {
+      const cols = this.activeColumns();
+      const idx = cols.findIndex(c => c.id === currentCol.id);
+      if (idx >= 0 && idx < cols.length - 1) {
+        const nextCol = cols[idx + 1];
+        const isDone = nextCol.name.toLowerCase() === 'done';
+        await this.taskService.updateTask(task.id, { status: nextCol.name, completed: isDone });
+        this.taskShareService.showToast(`Moved "${task.title}" → ${nextCol.name}`);
+      }
+    }
+  }
+
+  async onCardKeydown(event: KeyboardEvent, task: Task, currentCol: Workflow): Promise<void> {
+    if (event.target !== event.currentTarget) return;
+
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      this.openDetailModal(task);
+      return;
+    }
+
+    if (event.shiftKey && event.key === 'ArrowRight') {
+      event.preventDefault();
+      await this.moveTaskByColumnOffset(task, currentCol, 1);
+      return;
+    }
+
+    if (event.shiftKey && event.key === 'ArrowLeft') {
+      event.preventDefault();
+      await this.moveTaskByColumnOffset(task, currentCol, -1);
+      return;
+    }
+
+    if (event.shiftKey && (event.key === 'D' || event.key === 'd')) {
+      event.preventDefault();
+      await this.taskService.updateTask(task.id, { status: 'Done', completed: true });
+      const msg = `Marked ${this.getTaskKeyStr(task)} "${task.title}" as Done`;
+      this.taskShareService.showToast(msg);
+      this.a11y?.announce(msg, 'polite');
+    }
+  }
+
+  async moveTaskByColumnOffset(task: Task, currentCol: Workflow, delta: -1 | 1): Promise<boolean> {
+    const cols = this.activeColumns();
+    const idx = cols.findIndex(c => c.id === currentCol.id);
+    const nextIdx = idx + delta;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= cols.length) return false;
+
+    const targetCol = cols[nextIdx];
+    const allowed = this.workflowService.canTransition(currentCol.name, targetCol.name, task.project_id);
+    if (!allowed) {
+      const deniedMsg = `Transition from ${currentCol.name} to ${targetCol.name} is restricted by workflow rules.`;
+      this.a11y?.announceError(deniedMsg);
+      this.taskShareService.showToast(deniedMsg);
+      return false;
+    }
+
+    const isDone = targetCol.name.toLowerCase() === 'done';
+    await this.taskService.updateTask(task.id, { status: targetCol.name, completed: isDone });
+    const msg = `Moved ${this.getTaskKeyStr(task)} "${task.title}" to ${targetCol.name}`;
+    this.taskShareService.showToast(msg);
+    this.a11y?.announce(msg, 'polite');
+    return true;
   }
 
   closeDetailModal() {

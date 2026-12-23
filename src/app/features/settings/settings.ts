@@ -1,18 +1,42 @@
 import { Component, signal, computed, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ProjectService } from '../../core/services/project.service';
-import { WorkflowService } from '../../core/services/workflow.service';
-import { WorkspaceService } from '../../core/services/workspace.service';
-import { TaskService } from '../../core/services/task.service';
-import { PushNotificationService } from '../../core/services/push-notification.service';
-import { Project, Workflow, CustomFieldType } from '../../core/models/project.model';
-import { ProjectAccessModalComponent } from '../../shared/components/project-access-modal';
-import { ProjectModalComponent } from '../../shared/components/project-modal';
-import { ConfirmModalComponent } from '../../shared/components/confirm-modal';
-import { ColorPickerComponent } from '../../shared/components/color-picker';
+import { ProjectService } from '../../core/services/project/project.service';
+import { WorkflowService } from '../../core/services/project/workflow.service';
+import { WorkspaceService } from '../../core/services/ui/workspace.service';
+import { TaskService } from '../../core/services/project/task.service';
+import { PushNotificationService, NotificationEventType } from '../../core/services/platform/push-notification.service';
+import { AuthService, MfaFactorSummary, OAuthProvider } from '../../core/services/auth/auth.service';
+import { WebhookService, WEBHOOK_EVENTS } from '../../core/services/integrations/webhook.service';
+import { AutomationService } from '../../core/services/integrations/automation.service';
+import { ErrorMonitorService } from '../../core/services/platform/error-monitor.service';
+import {
+  AUTOMATION_TRIGGERS,
+  AUTOMATION_ACTIONS,
+  BUILT_IN_AUTOMATION_PRESETS,
+  formatAutomationRuleSummary
+} from '../../core/utils/project/automation-engine.util';
+import {
+  Project,
+  Workflow,
+  CustomFieldType,
+  ProjectRole,
+  WebhookEventType,
+  AutomationTriggerType,
+  AutomationConditionField,
+  AutomationConditionOperator,
+  AutomationAction,
+  AutomationActionType
+} from '../../core/models/project.model';
+import { copyToClipboard } from '../../core/utils/ui/clipboard.util';
+import { formatShortDate } from '../../core/utils/ui/date.util';
+import { PERMISSION_DEFINITIONS, PERMISSION_MATRIX, PROJECT_ROLES, ProjectPermission } from '../../core/utils/security/permissions.util';
+import { ProjectAccessModalComponent } from '../../shared/components/modals/project-access-modal';
+import { ProjectModalComponent } from '../../shared/components/modals/project-modal';
+import { ConfirmModalComponent } from '../../shared/components/modals/confirm-modal';
+import { ColorPickerComponent } from '../../shared/components/ui/color-picker';
 
-export type SettingsSection = 'overview' | 'workflow' | 'notifications' | 'custom_fields';
+export type SettingsSection = 'overview' | 'workflow' | 'notifications' | 'custom_fields' | 'permissions' | 'security' | 'integrations' | 'automations' | 'diagnostics';
 
 @Component({
   selector: 'app-settings',
@@ -40,12 +64,20 @@ export type SettingsSection = 'overview' | 'workflow' | 'notifications' | 'custo
               @case ('workflow') { Status Workflow Configuration }
               @case ('notifications') { Push Notification Settings }
               @case ('custom_fields') { Project Custom Fields }
+              @case ('permissions') { Roles & Permissions Matrix }
+              @case ('security') { Account & Security }
+              @case ('integrations') { API & Webhooks }
+              @case ('automations') { Automation Engine (WHEN / IF / THEN) }
+              @case ('diagnostics') { Monitoring & Error Diagnostics }
               @default { Workspace Settings }
             }
           </h2>
           @if (activeProject(); as proj) {
             <span class="badge-mono text-cyan">
               <i [class]="proj.icon || 'fi fi-rr-folder'"></i> {{ proj.name }}
+            </span>
+            <span class="badge-mono badge-emerald">
+              ROLE: {{ (projectService.getUserRole(proj.id) || 'owner').toUpperCase() }}
             </span>
           }
         </div>
@@ -236,6 +268,133 @@ export type SettingsSection = 'overview' | 'workflow' | 'notifications' | 'custo
                     </button>
                   </div>
                 </div>
+                <!-- Card 4: Roles & Permissions Matrix -->
+                <div class="setting-nav-card paper-panel" (click)="activeSection.set('permissions')">
+                  <div class="nav-card-header">
+                    <div class="nav-card-icon text-emerald">
+                      <i class="fi fi-rr-shield-check"></i>
+                    </div>
+                    <div class="nav-card-info">
+                      <h4 class="nav-card-title">
+                        <span>Roles & Permissions</span>
+                        <span class="badge-mono badge-emerald">{{ (projectService.getUserRole(proj.id) || 'owner').toUpperCase() }}</span>
+                      </h4>
+                      <p class="nav-card-desc">
+                        Review the server-enforced permission matrix for Owner, Admin, Member, and Viewer roles.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="nav-card-footer">
+                    <span class="footer-hint">RLS & server-side enforcement</span>
+                    <button type="button" class="btn btn-secondary btn-xs">
+                      View Matrix <i class="fi fi-rr-angle-small-right"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Card 5: Account & Security -->
+                <div class="setting-nav-card paper-panel" (click)="openSecuritySection()">
+                  <div class="nav-card-header">
+                    <div class="nav-card-icon text-amber">
+                      <i class="fi fi-rr-lock"></i>
+                    </div>
+                    <div class="nav-card-info">
+                      <h4 class="nav-card-title">
+                        <span>Account & Security</span>
+                        <span class="badge-mono" [ngClass]="authService?.isEmailVerified() ? 'badge-emerald' : 'badge-amber'">
+                          {{ authService?.isEmailVerified() ? 'VERIFIED' : 'CHECK' }}
+                        </span>
+                      </h4>
+                      <p class="nav-card-desc">
+                        Manage OAuth (GitHub, Google, Microsoft), password reset, email verification, 2FA/MFA, active sessions, and account deletion.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="nav-card-footer">
+                    <span class="footer-hint">2FA, sessions & account controls</span>
+                    <button type="button" class="btn btn-secondary btn-xs">
+                      Manage <i class="fi fi-rr-angle-small-right"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Card 6: API & Webhooks -->
+                <div class="setting-nav-card paper-panel" (click)="openIntegrationsSection(proj.id)">
+                  <div class="nav-card-header">
+                    <div class="nav-card-icon text-cyan">
+                      <i class="fi fi-rr-plug-connection"></i>
+                    </div>
+                    <div class="nav-card-info">
+                      <h4 class="nav-card-title">
+                        <span>API & Webhooks</span>
+                        <span class="badge-mono text-cyan">
+                          {{ (webhookService?.getWebhooksForProject(proj.id) || []).length }} HOOKS
+                        </span>
+                      </h4>
+                      <p class="nav-card-desc">
+                        Generate scoped REST API keys (Projects, Tasks, Comments API) and configure outbound webhooks with HMAC signing.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="nav-card-footer">
+                    <span class="footer-hint">task.created, updated, completed, assigned, comment.created</span>
+                    <button type="button" class="btn btn-secondary btn-xs">
+                      Configure <i class="fi fi-rr-angle-small-right"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Card 7: Automation Engine -->
+                <div class="setting-nav-card paper-panel" (click)="openAutomationsSection(proj.id)">
+                  <div class="nav-card-header">
+                    <div class="nav-card-icon text-emerald">
+                      <i class="fi fi-rr-bolt"></i>
+                    </div>
+                    <div class="nav-card-info">
+                      <h4 class="nav-card-title">
+                        <span>Automation Engine</span>
+                        <span class="badge-mono badge-emerald">
+                          {{ (automationService?.getRulesForProject(proj.id) || []).length }} RULES
+                        </span>
+                      </h4>
+                      <p class="nav-card-desc">
+                        Build WHEN / IF / THEN workflow rules: auto-archive on Done, alert admins on Urgent, and auto-complete on PR merge.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="nav-card-footer">
+                    <span class="footer-hint">WHEN → IF → THEN rule builder</span>
+                    <button type="button" class="btn btn-secondary btn-xs">
+                      Automate <i class="fi fi-rr-angle-small-right"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Card 8: Monitoring & Error Diagnostics -->
+                <div class="setting-nav-card paper-panel" (click)="activeSection.set('diagnostics')">
+                  <div class="nav-card-header">
+                    <div class="nav-card-icon text-rose">
+                      <i class="fi fi-rr-pulse"></i>
+                    </div>
+                    <div class="nav-card-info">
+                      <h4 class="nav-card-title">
+                        <span>Monitoring & Diagnostics</span>
+                        <span class="badge-mono" [ngClass]="(errorMonitor?.unresolvedCount() || 0) > 0 ? 'badge-rose' : 'badge-emerald'">
+                          {{ (errorMonitor?.unresolvedCount() || 0) > 0 ? (errorMonitor?.unresolvedCount() + ' ALERTS') : 'HEALTHY' }}
+                        </span>
+                      </h4>
+                      <p class="nav-card-desc">
+                        Track runtime errors, failed sync operations with retry, API errors, Service Worker failures, and performance timings.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="nav-card-footer">
+                    <span class="footer-hint">Errors, sync retries & performance</span>
+                    <button type="button" class="btn btn-secondary btn-xs">
+                      Inspect <i class="fi fi-rr-angle-small-right"></i>
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <!-- Danger Zone Card -->
@@ -261,9 +420,12 @@ export type SettingsSection = 'overview' | 'workflow' | 'notifications' | 'custo
                   <button
                     type="button"
                     class="btn btn-danger btn-sm font-mono btn-delete-ws"
+                    [disabled]="!canDeleteProject(proj.id)"
+                    [title]="canDeleteProject(proj.id) ? 'Delete this workspace' : 'Only the project owner can delete this workspace'"
                     (click)="openDeleteWorkspaceModal(proj)"
                   >
-                    <i class="fi fi-rr-trash"></i> Delete Workspace
+                    <i class="fi fi-rr-trash"></i>
+                    {{ canDeleteProject(proj.id) ? 'Delete Workspace' : 'Owner Only' }}
                   </button>
                 </div>
               </div>
@@ -316,6 +478,13 @@ export type SettingsSection = 'overview' | 'workflow' | 'notifications' | 'custo
                 <p class="section-subtext">
                   Configure status columns and allowed transition rules for <strong>{{ proj.name }}</strong>.
                 </p>
+
+                @if (!canManageWorkflow(proj.id)) {
+                  <div class="perm-readonly-banner font-mono">
+                    <i class="fi fi-rr-lock text-amber"></i>
+                    <span>Read-only: Only project <strong>Owners</strong> and <strong>Admins</strong> can modify workflow columns or transitions.</span>
+                  </div>
+                }
 
                 <div class="rules-section-wrapper">
                   <div class="columns-list">
@@ -423,7 +592,7 @@ export type SettingsSection = 'overview' | 'workflow' | 'notifications' | 'custo
                     <span>&nbsp;</span>
                   }
 
-                  <button type="button" class="btn btn-primary btn-sm font-mono" (click)="saveWorkflowChanges(proj.id)">
+                  <button type="button" class="btn btn-primary btn-sm font-mono" [disabled]="!canManageWorkflow(proj.id)" (click)="saveWorkflowChanges(proj.id)">
                     <i class="fi fi-rr-check"></i> Save Workflow Rules
                   </button>
                 </div>
@@ -614,6 +783,41 @@ export type SettingsSection = 'overview' | 'workflow' | 'notifications' | 'custo
                   </button>
                 </div>
 
+                <!-- Notification Channels (Push, In-App, Email) -->
+                <div class="toggle-item" style="flex-direction: column; align-items: stretch; gap: 10px;">
+                  <div class="toggle-info">
+                    <span class="toggle-title"><i class="fi fi-rr-share text-cyan"></i> Notification Channels</span>
+                    <span class="toggle-desc">Choose where Bilo delivers alerts</span>
+                  </div>
+                  <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-xs font-mono" [class.btn-primary]="pushService.channels().inApp" [class.btn-secondary]="!pushService.channels().inApp" (click)="pushService.toggleChannel('inApp')">
+                      In-App: {{ pushService.channels().inApp ? 'ON' : 'OFF' }}
+                    </button>
+                    <button type="button" class="btn btn-xs font-mono" [class.btn-primary]="pushService.channels().push" [class.btn-secondary]="!pushService.channels().push" (click)="pushService.toggleChannel('push')">
+                      Web Push: {{ pushService.channels().push ? 'ON' : 'OFF' }}
+                    </button>
+                    <button type="button" class="btn btn-xs font-mono" [class.btn-primary]="pushService.channels().email" [class.btn-secondary]="!pushService.channels().email" (click)="pushService.toggleChannel('email')">
+                      Email: {{ pushService.channels().email ? 'ON' : 'OFF' }}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Granular Event Triggers -->
+                <div class="toggle-item" style="flex-direction: column; align-items: stretch; gap: 8px;">
+                  <div class="toggle-info">
+                    <span class="toggle-title"><i class="fi fi-rr-bell text-amber"></i> Event Triggers</span>
+                    <span class="toggle-desc">Configure which workspace events generate notifications</span>
+                  </div>
+                  <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px;">
+                    @for (ev of notificationEventItems; track ev.type) {
+                      <label style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.74rem; cursor: pointer;">
+                        <input type="checkbox" [checked]="pushService.isEventEnabled(ev.type)" (change)="pushService.toggleEventPreference(ev.type)" />
+                        <span>{{ ev.label }}</span>
+                      </label>
+                    }
+                  </div>
+                </div>
+
                 <!-- Trigger 1: Task Creation -->
                 <div class="toggle-item" [class.item-disabled]="!pushService.isSupported()">
                   <div class="toggle-info">
@@ -687,6 +891,744 @@ export type SettingsSection = 'overview' | 'workflow' | 'notifications' | 'custo
               </div>
             </div>
           }
+          <!-- SECTION 5: ROLES & PERMISSIONS MATRIX -->
+          @case ('permissions') {
+            @if (activeProject(); as proj) {
+              <div class="settings-card paper-panel">
+                <div class="card-header">
+                  <div class="header-title">
+                    <i class="fi fi-rr-shield-check text-emerald"></i>
+                    <h3>Role Permission Matrix</h3>
+                  </div>
+                  <div class="header-actions">
+                    <span class="badge-mono badge-emerald">
+                      YOUR ROLE: {{ (projectService.getUserRole(proj.id) || 'owner').toUpperCase() }}
+                    </span>
+                    <button type="button" class="btn btn-secondary btn-xs" (click)="accessModalOpen.set(true)">
+                      <i class="fi fi-rr-users-alt"></i> Manage Members
+                    </button>
+                  </div>
+                </div>
+                <p class="section-subtext">
+                  Permissions are enforced both in the UI and server-side via PostgreSQL Row Level Security (RLS) policies and triggers.
+                </p>
+
+                <div class="rbac-table-wrap">
+                  <table class="rbac-matrix-table font-mono">
+                    <thead>
+                      <tr>
+                        <th>Action</th>
+                        @for (role of rolesList; track role) {
+                          <th [class.active-role-col]="(projectService.getUserRole(proj.id) || 'owner') === role">
+                            {{ role | titlecase }}
+                          </th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (perm of permissionDefs; track perm.key) {
+                        <tr>
+                          <td>
+                            <div class="perm-name">{{ perm.label }}</div>
+                            <div class="perm-desc">{{ perm.description }}</div>
+                          </td>
+                          @for (role of rolesList; track role) {
+                            <td [class.active-role-col]="(projectService.getUserRole(proj.id) || 'owner') === role">
+                              @if (roleHasPerm(role, perm.key)) {
+                                <span class="rbac-yes">✓</span>
+                              } @else {
+                                <span class="rbac-no">—</span>
+                              }
+                            </td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            }
+          }
+          <!-- SECTION 6: ACCOUNT & SECURITY -->
+          @case ('security') {
+            <div class="security-sections-stack">
+              @if (securityBanner(); as banner) {
+                <div class="security-banner font-mono" [class.error]="banner.error">
+                  <i [class]="banner.error ? 'fi fi-rr-exclamation text-rose' : 'fi fi-rr-check-circle text-emerald'"></i>
+                  <span>{{ banner.text }}</span>
+                </div>
+              }
+
+              <!-- 1. Identity & Email Verification -->
+              <div class="settings-card paper-panel">
+                <div class="card-header">
+                  <div class="header-title">
+                    <i class="fi fi-rr-envelope text-cyan"></i>
+                    <h3>Identity & Email Verification</h3>
+                  </div>
+                  <span class="badge-mono" [ngClass]="authService?.isEmailVerified() ? 'badge-emerald' : 'badge-amber'">
+                    {{ authService?.isEmailVerified() ? 'EMAIL VERIFIED' : 'UNVERIFIED' }}
+                  </span>
+                </div>
+                <div class="security-row font-mono">
+                  <div>
+                    <div class="sec-label">SIGNED IN AS</div>
+                    <div class="sec-val">{{ authService?.userEmail() || 'Local Workspace User' }}</div>
+                    <div class="sec-sub">Primary provider: <strong>{{ (authService?.authProvider() || 'email').toUpperCase() }}</strong></div>
+                  </div>
+                  @if (!authService?.isEmailVerified() && authService?.userEmail()) {
+                    <button type="button" class="btn btn-secondary btn-xs" [disabled]="securityBusy()" (click)="resendVerification()">
+                      <i class="fi fi-rr-paper-plane"></i> Resend Verification Email
+                    </button>
+                  }
+                </div>
+
+                <!-- OAuth Quick Connect / Sign-In -->
+                <div class="oauth-providers-bar font-mono">
+                  <span class="sec-label">OAUTH PROVIDERS</span>
+                  <div class="oauth-btn-row">
+                    <button type="button" class="btn btn-secondary btn-xs" (click)="connectOAuth('github')">
+                      <i class="fi fi-brands-github"></i> GitHub
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-xs" (click)="connectOAuth('google')">
+                      <i class="fi fi-brands-google"></i> Google
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-xs" (click)="connectOAuth('azure')">
+                      <i class="fi fi-brands-microsoft"></i> Microsoft
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 2. Password Management & Reset -->
+              <div class="settings-card paper-panel">
+                <div class="card-header">
+                  <div class="header-title">
+                    <i class="fi fi-rr-key text-amber"></i>
+                    <h3>Password & Recovery</h3>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-xs" [disabled]="securityBusy()" (click)="sendResetLink()">
+                    <i class="fi fi-rr-envelope"></i> Send Password Reset Email
+                  </button>
+                </div>
+                <div class="password-update-grid font-mono">
+                  <input
+                    type="password"
+                    class="form-input"
+                    placeholder="New password (min 6 chars)"
+                    [(ngModel)]="newPasswordInput"
+                  />
+                  <input
+                    type="password"
+                    class="form-input"
+                    placeholder="Confirm new password"
+                    [(ngModel)]="confirmNewPasswordInput"
+                  />
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    [disabled]="securityBusy() || newPasswordInput.length < 6 || newPasswordInput !== confirmNewPasswordInput"
+                    (click)="updateAccountPassword()"
+                  >
+                    <i class="fi fi-rr-check"></i> Update Password
+                  </button>
+                </div>
+              </div>
+
+              <!-- 3. Two-Factor Authentication (MFA / 2FA) -->
+              <div class="settings-card paper-panel">
+                <div class="card-header">
+                  <div class="header-title">
+                    <i class="fi fi-rr-shield-check text-emerald"></i>
+                    <h3>Two-Factor Authentication (MFA / 2FA)</h3>
+                  </div>
+                  <span class="badge-mono" [ngClass]="mfaFactors().length > 0 ? 'badge-emerald' : 'badge-amber'">
+                    {{ mfaFactors().length > 0 ? (mfaFactors().length + ' FACTOR ACTIVE') : 'NOT ENABLED' }}
+                  </span>
+                </div>
+                <p class="section-subtext">
+                  Protect your account with an authenticator app (TOTP — Google Authenticator, 1Password, Authy).
+                </p>
+
+                @if (mfaFactors().length > 0) {
+                  <div class="mfa-factors-list font-mono">
+                    @for (f of mfaFactors(); track f.id) {
+                      <div class="mfa-factor-row">
+                        <div>
+                          <strong>{{ f.friendlyName }}</strong>
+                          <span class="badge-mono badge-emerald" style="margin-left: 0.5rem;">{{ f.status.toUpperCase() }}</span>
+                        </div>
+                        <button type="button" class="btn btn-ghost btn-xs text-rose" [disabled]="securityBusy()" (click)="disableMfaFactor(f.id)">
+                          <i class="fi fi-rr-trash"></i> Disable
+                        </button>
+                      </div>
+                    }
+                  </div>
+                }
+
+                @if (mfaEnrollment(); as enroll) {
+                  <div class="mfa-enroll-box paper-panel font-mono">
+                    <div class="mfa-enroll-grid">
+                      @if (enroll.qrCode) {
+                        <img [src]="enroll.qrCode" alt="2FA QR Code" class="mfa-qr-img" />
+                      }
+                      <div class="mfa-enroll-details">
+                        <div class="sec-label">SCAN QR OR ENTER SECRET KEY</div>
+                        <code class="mfa-secret-code">{{ enroll.secret }}</code>
+                        <div class="mfa-verify-row">
+                          <input
+                            type="text"
+                            class="form-input"
+                            placeholder="6-digit code"
+                            maxlength="6"
+                            [(ngModel)]="mfaVerifyCode"
+                          />
+                          <button type="button" class="btn btn-primary btn-sm" [disabled]="securityBusy() || mfaVerifyCode.trim().length < 6" (click)="confirmMfaEnrollment()">
+                            Verify & Activate
+                          </button>
+                          <button type="button" class="btn btn-ghost btn-sm" (click)="mfaEnrollment.set(null)">
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                } @else {
+                  <button type="button" class="btn btn-secondary btn-sm font-mono" [disabled]="securityBusy()" (click)="startMfaEnrollment()">
+                    <i class="fi fi-rr-shield-plus text-emerald"></i> Enable 2FA Authenticator App
+                  </button>
+                }
+              </div>
+
+              <!-- 4. Active Sessions & Revocation -->
+              <div class="settings-card paper-panel">
+                <div class="card-header">
+                  <div class="header-title">
+                    <i class="fi fi-rr-laptop text-cyan"></i>
+                    <h3>Active Sessions & Revocation</h3>
+                  </div>
+                  <span class="badge-mono badge-cyan">CURRENT SESSION</span>
+                </div>
+                @if (getSessionSummary(); as sess) {
+                  <div class="session-summary-grid font-mono">
+                    <div class="session-item">
+                      <span class="sec-label">DEVICE / BROWSER</span>
+                      <span class="sec-val">{{ sess.deviceLabel }}</span>
+                    </div>
+                    <div class="session-item">
+                      <span class="sec-label">AUTH PROVIDER</span>
+                      <span class="sec-val">{{ sess.provider.toUpperCase() }}</span>
+                    </div>
+                    <div class="session-item">
+                      <span class="sec-label">LAST SIGN-IN</span>
+                      <span class="sec-val">{{ sess.lastSignInAt ? formatDate(sess.lastSignInAt) : 'Active now' }}</span>
+                    </div>
+                    <div class="session-item">
+                      <span class="sec-label">TOKEN EXPIRES</span>
+                      <span class="sec-val">{{ sess.expiresAt ? formatDate(sess.expiresAt) : 'Session managed' }}</span>
+                    </div>
+                  </div>
+                }
+                <div class="session-actions-bar font-mono">
+                  <button type="button" class="btn btn-secondary btn-sm" [disabled]="securityBusy()" (click)="revokeOtherSessions()">
+                    <i class="fi fi-rr-sign-out-alt text-amber"></i> Revoke All Other Sessions
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm text-rose" [disabled]="securityBusy()" (click)="revokeAllSessions()">
+                    <i class="fi fi-rr-power"></i> Sign Out Everywhere
+                  </button>
+                </div>
+              </div>
+
+              <!-- 5. Account Deletion Danger Zone -->
+              <div class="danger-zone-card paper-panel">
+                <div class="danger-header">
+                  <div class="danger-title-wrap">
+                    <i class="fi fi-rr-triangle-warning text-rose danger-icon"></i>
+                    <div>
+                      <h4 class="danger-card-title text-rose">Delete Account</h4>
+                      <span class="danger-card-sub">Permanently erase your user account and owned workspaces</span>
+                    </div>
+                  </div>
+                  <span class="badge-mono badge-rose">IRREVERSIBLE</span>
+                </div>
+                <div class="danger-content font-mono">
+                  <div class="danger-desc-wrap">
+                    <strong>Permanently delete {{ authService?.userEmail() || 'your account' }}</strong>
+                    <p class="danger-desc-text">
+                      This revokes all active sessions and permanently deletes your profile, owned projects, and credentials.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn-danger btn-sm font-mono"
+                    [disabled]="securityBusy()"
+                    (click)="showDeleteAccountModal.set(true)"
+                  >
+                    <i class="fi fi-rr-trash"></i> Delete Account
+                  </button>
+                </div>
+              </div>
+            </div>
+          }
+          <!-- SECTION 7: API & WEBHOOKS -->
+          @case ('integrations') {
+            @if (activeProject(); as proj) {
+              <div class="security-sections-stack">
+                @if (integrationBanner(); as ib) {
+                  <div class="security-banner font-mono" [class.error]="ib.error">
+                    <i [class]="ib.error ? 'fi fi-rr-exclamation text-rose' : 'fi fi-rr-check-circle text-emerald'"></i>
+                    <span>{{ ib.text }}</span>
+                  </div>
+                }
+
+                <!-- 1. REST API Keys & Endpoints -->
+                <div class="settings-card paper-panel">
+                  <div class="card-header">
+                    <div class="header-title">
+                      <i class="fi fi-rr-key text-cyan"></i>
+                      <h3>External REST API Keys</h3>
+                    </div>
+                    <span class="badge-mono text-cyan">PROJECTS • TASKS • COMMENTS API</span>
+                  </div>
+                  <p class="section-subtext">
+                    Authenticate external integrations against <code>/functions/v1/bilo-api</code> with <code>Authorization: Bearer &lt;API_KEY&gt;</code>.
+                  </p>
+
+                  <div class="api-key-create-row font-mono">
+                    <input
+                      type="text"
+                      class="form-input"
+                      placeholder="Key name (e.g. CI Pipeline, Slack Bot)"
+                      [(ngModel)]="newApiKeyName"
+                    />
+                    <button type="button" class="btn btn-primary btn-sm" (click)="generateApiKey(proj.id)">
+                      <i class="fi fi-rr-plus"></i> Generate API Key
+                    </button>
+                  </div>
+
+                  @if (newlyGeneratedRawKey(); as rawKey) {
+                    <div class="raw-key-box paper-panel font-mono">
+                      <div class="sec-label text-amber">COPY NOW — THIS KEY WILL NOT BE SHOWN AGAIN</div>
+                      <div class="raw-key-row">
+                        <code class="mfa-secret-code">{{ rawKey }}</code>
+                        <button type="button" class="btn btn-secondary btn-xs" (click)="copyRawApiKey(rawKey)">
+                          <i class="fi fi-rr-copy"></i> Copy
+                        </button>
+                      </div>
+                    </div>
+                  }
+
+                  @let keys = webhookService?.getApiKeysForProject(proj.id) || [];
+                  @if (keys.length > 0) {
+                    <div class="mfa-factors-list font-mono" style="margin-top: 0.75rem;">
+                      @for (k of keys; track k.id) {
+                        <div class="mfa-factor-row">
+                          <div>
+                            <strong>{{ k.name }}</strong>
+                            <code style="margin-left: 0.5rem;">{{ k.key_prefix }}••••••••</code>
+                            <span class="badge-mono text-cyan" style="margin-left: 0.5rem;">{{ k.scopes.length }} SCOPES</span>
+                          </div>
+                          <button type="button" class="btn btn-ghost btn-xs text-rose" (click)="revokeKey(k.id)">
+                            <i class="fi fi-rr-trash"></i> Revoke
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  }
+
+                  <!-- Quick API Endpoint Reference -->
+                  <div class="api-endpoints-ref font-mono">
+                    <div class="sec-label">ENDPOINTS FOR {{ proj.name.toUpperCase() }}</div>
+                    <div class="endpoint-line"><span class="ep-method ep-get">GET</span> <code>/projects/{{ proj.id }}</code> — Project details</div>
+                    <div class="endpoint-line"><span class="ep-method ep-get">GET</span> <code>/projects/{{ proj.id }}/tasks</code> — List project tasks</div>
+                    <div class="endpoint-line"><span class="ep-method ep-post">POST</span> <code>/projects/{{ proj.id }}/tasks</code> — Create task (emits <code>task.created</code>)</div>
+                    <div class="endpoint-line"><span class="ep-method ep-patch">PATCH</span> <code>/tasks/:id</code> — Update task (emits <code>task.updated</code>, <code>task.completed</code>, <code>task.assigned</code>)</div>
+                    <div class="endpoint-line"><span class="ep-method ep-post">POST</span> <code>/tasks/:id/comments</code> — Add comment (emits <code>comment.created</code>)</div>
+                  </div>
+                </div>
+
+                <!-- 2. Outbound Webhooks -->
+                <div class="settings-card paper-panel">
+                  <div class="card-header">
+                    <div class="header-title">
+                      <i class="fi fi-rr-plug-connection text-emerald"></i>
+                      <h3>Outbound Webhooks</h3>
+                    </div>
+                    <span class="badge-mono badge-emerald">HMAC-SHA256 SIGNED</span>
+                  </div>
+                  <p class="section-subtext">
+                    Receive real-time HTTP POST payloads when tasks or comments change in <strong>{{ proj.name }}</strong>.
+                  </p>
+
+                  <div class="webhook-form-grid font-mono">
+                    <input type="text" class="form-input" placeholder="Webhook name (e.g. Discord / n8n)" [(ngModel)]="newWebhookName" />
+                    <input type="url" class="form-input" placeholder="https://example.com/webhooks/bilo" [(ngModel)]="newWebhookUrl" />
+                    <input type="text" class="form-input" placeholder="Signing secret (optional)" [(ngModel)]="newWebhookSecret" />
+                  </div>
+
+                  <div class="webhook-events-picker font-mono">
+                    @for (ev of webhookEventsList; track ev.key) {
+                      <label class="webhook-ev-chip" [class.selected]="isWebhookEventSelected(ev.key)">
+                        <input
+                          type="checkbox"
+                          [checked]="isWebhookEventSelected(ev.key)"
+                          (change)="toggleWebhookEventSelection(ev.key)"
+                        />
+                        <span>{{ ev.label }}</span>
+                      </label>
+                    }
+                  </div>
+
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm font-mono"
+                    [disabled]="!newWebhookUrl.trim()"
+                    (click)="addWebhook(proj.id)"
+                  >
+                    <i class="fi fi-rr-plus"></i> Add Webhook
+                  </button>
+
+                  @let hooks = webhookService?.getWebhooksForProject(proj.id) || [];
+                  @if (hooks.length > 0) {
+                    <div class="mfa-factors-list font-mono" style="margin-top: 1rem;">
+                      @for (h of hooks; track h.id) {
+                        <div class="webhook-row-card">
+                          <div class="webhook-row-main">
+                            <div>
+                              <strong>{{ h.name }}</strong>
+                              <span class="badge-mono" [ngClass]="h.active ? 'badge-emerald' : 'badge-amber'" style="margin-left: 0.5rem;">
+                                {{ h.active ? 'ACTIVE' : 'PAUSED' }}
+                              </span>
+                              @if (h.last_status_code) {
+                                <span class="badge-mono text-cyan" style="margin-left: 0.4rem;">HTTP {{ h.last_status_code }}</span>
+                              }
+                            </div>
+                            <code class="webhook-url-text">{{ h.url }}</code>
+                            <div class="webhook-ev-tags">
+                              @for (ev of h.events; track ev) {
+                                <span class="tag-pill">{{ ev }}</span>
+                              }
+                            </div>
+                          </div>
+                          <div class="webhook-row-actions">
+                            <button type="button" class="btn btn-secondary btn-xs" (click)="testWebhook(h.id)">Test</button>
+                            <button type="button" class="btn btn-ghost btn-xs" (click)="toggleHook(h.id, !h.active)">
+                              {{ h.active ? 'Pause' : 'Resume' }}
+                            </button>
+                            <button type="button" class="btn btn-ghost btn-xs text-rose" (click)="removeHook(h.id)">
+                              <i class="fi fi-rr-trash"></i>
+                            </button>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+
+                <!-- 3. Recent Webhook Deliveries -->
+                @let delivs = webhookService?.getDeliveriesForProject(proj.id) || [];
+                @if (delivs.length > 0) {
+                  <div class="settings-card paper-panel">
+                    <div class="card-header">
+                      <div class="header-title">
+                        <i class="fi fi-rr-list-check text-cyan"></i>
+                        <h3>Recent Webhook Deliveries</h3>
+                      </div>
+                      <span class="badge-mono">{{ delivs.length }} LOGGED</span>
+                    </div>
+                    <div class="mfa-factors-list font-mono">
+                      @for (d of delivs.slice(0, 12); track d.id) {
+                        <div class="mfa-factor-row">
+                          <div>
+                            <span class="badge-mono" [ngClass]="d.success ? 'badge-emerald' : 'badge-rose'">
+                              {{ d.success ? ('OK ' + (d.status_code || 200)) : (d.error_message || 'FAILED') }}
+                            </span>
+                            <code style="margin-left: 0.5rem;">{{ d.event }}</code>
+                          </div>
+                          <span class="sec-sub">{{ d.delivered_at | date:'short' }}</span>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          }
+          <!-- SECTION 8: AUTOMATION ENGINE (WHEN / IF / THEN) -->
+          @case ('automations') {
+            @if (activeProject(); as proj) {
+              <div class="security-sections-stack">
+                @if (automationBanner(); as ab) {
+                  <div class="security-banner font-mono" [class.error]="ab.error">
+                    <i [class]="ab.error ? 'fi fi-rr-exclamation text-rose' : 'fi fi-rr-check-circle text-emerald'"></i>
+                    <span>{{ ab.text }}</span>
+                  </div>
+                }
+
+                <!-- 1-Click Automation Presets -->
+                <div class="settings-card paper-panel">
+                  <div class="card-header">
+                    <div class="header-title">
+                      <i class="fi fi-rr-bolt text-emerald"></i>
+                      <h3>Quick Automation Presets</h3>
+                    </div>
+                    <span class="badge-mono badge-emerald">1-CLICK INSTALL</span>
+                  </div>
+                  <div class="presets-grid font-mono">
+                    @for (preset of automationPresets; track preset.key) {
+                      <div class="preset-card paper-panel">
+                        <div class="preset-title">{{ preset.name }}</div>
+                        <div class="preset-desc">{{ preset.description }}</div>
+                        <button type="button" class="btn btn-secondary btn-xs" (click)="installAutomationPreset(proj.id, preset.key)">
+                          <i class="fi fi-rr-plus"></i> Enable Preset
+                        </button>
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                <!-- Custom WHEN / IF / THEN Rule Builder -->
+                <div class="settings-card paper-panel">
+                  <div class="card-header">
+                    <div class="header-title">
+                      <i class="fi fi-rr-settings-sliders text-cyan"></i>
+                      <h3>Create Custom Rule (WHEN / IF / THEN)</h3>
+                    </div>
+                  </div>
+
+                  <div class="auto-builder-stack font-mono">
+                    <input
+                      type="text"
+                      class="form-input"
+                      placeholder="Rule name (e.g. Escalate Urgent Bugs)"
+                      [(ngModel)]="newAutoRuleName"
+                    />
+
+                    <!-- WHEN -->
+                    <div class="auto-clause-row">
+                      <span class="clause-pill clause-when">WHEN</span>
+                      <select class="form-input" [(ngModel)]="newAutoTrigger">
+                        @for (tr of automationTriggers; track tr.value) {
+                          <option [value]="tr.value">{{ tr.label }}</option>
+                        }
+                      </select>
+                    </div>
+
+                    <!-- IF (Optional Condition) -->
+                    <div class="auto-clause-row">
+                      <span class="clause-pill clause-if">IF</span>
+                      <select class="form-input" [(ngModel)]="newAutoCondField">
+                        <option value="status">Status</option>
+                        <option value="priority">Priority</option>
+                        <option value="type">Task Type</option>
+                        <option value="assignee">Assignee</option>
+                        <option value="label">Label</option>
+                      </select>
+                      <select class="form-input" [(ngModel)]="newAutoCondOp">
+                        <option value="equals">equals</option>
+                        <option value="not_equals">does not equal</option>
+                        <option value="contains">contains</option>
+                      </select>
+                      <input
+                        type="text"
+                        class="form-input"
+                        placeholder="Value (optional, e.g. Done, urgent)"
+                        [(ngModel)]="newAutoCondValue"
+                      />
+                    </div>
+
+                    <!-- THEN (Actions) -->
+                    <div class="auto-clause-row">
+                      <span class="clause-pill clause-then">THEN</span>
+                      <select class="form-input" [(ngModel)]="newAutoActionType">
+                        @for (act of automationActions; track act.value) {
+                          <option [value]="act.value">{{ act.label }}</option>
+                        }
+                      </select>
+                      @if (selectedAutoActionNeedsValue()) {
+                        <input
+                          type="text"
+                          class="form-input"
+                          [placeholder]="selectedAutoActionPlaceholder()"
+                          [(ngModel)]="newAutoActionValue"
+                        />
+                      }
+                      <button type="button" class="btn btn-secondary btn-xs" (click)="addPendingAutoAction()">
+                        <i class="fi fi-rr-plus"></i> Add Action
+                      </button>
+                    </div>
+
+                    @if (pendingAutoActions().length > 0) {
+                      <div class="pending-actions-row">
+                        @for (pa of pendingAutoActions(); track $index) {
+                          <span class="tag-pill">
+                            {{ pa.type }}{{ pa.value ? ': ' + pa.value : '' }}
+                            <button type="button" class="btn-chip-x" (click)="removePendingAutoAction($index)">×</button>
+                          </span>
+                        }
+                      </div>
+                    }
+
+                    <div>
+                      <button type="button" class="btn btn-primary btn-sm" (click)="saveCustomAutomation(proj.id)">
+                        <i class="fi fi-rr-check"></i> Save Automation Rule
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Active Rules List -->
+                @let rules = automationService?.getRulesForProject(proj.id) || [];
+                <div class="settings-card paper-panel">
+                  <div class="card-header">
+                    <div class="header-title">
+                      <i class="fi fi-rr-list text-cyan"></i>
+                      <h3>Project Automation Rules ({{ rules.length }})</h3>
+                    </div>
+                  </div>
+                  @if (rules.length === 0) {
+                    <p class="section-subtext">No automation rules configured yet. Install a 1-click preset or create a custom rule above.</p>
+                  } @else {
+                    <div class="mfa-factors-list font-mono">
+                      @for (rule of rules; track rule.id) {
+                        <div class="webhook-row-card">
+                          <div class="webhook-row-main">
+                            <div>
+                              <strong>{{ rule.name }}</strong>
+                              <span class="badge-mono" [ngClass]="rule.enabled ? 'badge-emerald' : 'badge-amber'" style="margin-left: 0.5rem;">
+                                {{ rule.enabled ? 'ENABLED' : 'PAUSED' }}
+                              </span>
+                              <span class="badge-mono text-cyan" style="margin-left: 0.4rem;">{{ rule.run_count || 0 }} RUNS</span>
+                            </div>
+                            <code class="webhook-url-text">{{ formatAutoRule(rule) }}</code>
+                          </div>
+                          <div class="webhook-row-actions">
+                            <button type="button" class="btn btn-ghost btn-xs" (click)="toggleAutoRule(rule.id, !rule.enabled)">
+                              {{ rule.enabled ? 'Pause' : 'Enable' }}
+                            </button>
+                            <button type="button" class="btn btn-ghost btn-xs text-rose" (click)="deleteAutoRule(rule.id)">
+                              <i class="fi fi-rr-trash"></i>
+                            </button>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+
+                <!-- Recent Execution Logs -->
+                @let autoLogs = automationService?.getLogsForProject(proj.id) || [];
+                @if (autoLogs.length > 0) {
+                  <div class="settings-card paper-panel">
+                    <div class="card-header">
+                      <div class="header-title">
+                        <i class="fi fi-rr-time-past text-emerald"></i>
+                        <h3>Recent Automation Runs</h3>
+                      </div>
+                      <span class="badge-mono">{{ autoLogs.length }} LOGGED</span>
+                    </div>
+                    <div class="mfa-factors-list font-mono">
+                      @for (log of autoLogs.slice(0, 12); track log.id) {
+                        <div class="mfa-factor-row">
+                          <div>
+                            <strong>{{ log.rule_name }}</strong> on <code>{{ log.task_title }}</code>
+                            <div class="sec-sub">{{ log.actions_summary.join(' → ') }}</div>
+                          </div>
+                          <span class="sec-sub">{{ log.executed_at | date:'short' }}</span>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          }
+          <!-- SECTION 9: MONITORING & DIAGNOSTICS -->
+          @case ('diagnostics') {
+            <div class="security-sections-stack">
+              <!-- Performance Metrics Card -->
+              <div class="settings-card paper-panel">
+                <div class="card-header">
+                  <div class="header-title">
+                    <i class="fi fi-rr-dashboard text-cyan"></i>
+                    <h3>Performance Monitoring</h3>
+                  </div>
+                  <div class="header-actions">
+                    <button type="button" class="btn btn-secondary btn-xs" (click)="copyDiagnosticsReport()">
+                      <i class="fi fi-rr-copy"></i> Copy Diagnostics JSON
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-xs text-rose" (click)="errorMonitor?.clearAll()">
+                      <i class="fi fi-rr-trash"></i> Clear All
+                    </button>
+                  </div>
+                </div>
+                @let perfList = errorMonitor?.performanceMetrics() || [];
+                @if (perfList.length === 0) {
+                  <p class="section-subtext">No performance timings captured yet.</p>
+                } @else {
+                  <div class="mfa-factors-list font-mono">
+                    @for (m of perfList.slice(0, 15); track m.id) {
+                      <div class="mfa-factor-row">
+                        <div>
+                          <strong>{{ m.name }}</strong>
+                          <span class="badge-mono" [ngClass]="m.slow ? 'badge-amber' : 'badge-emerald'" style="margin-left: 0.5rem;">
+                            {{ m.durationMs }}ms {{ m.slow ? '(SLOW)' : '' }}
+                          </span>
+                        </div>
+                        <span class="sec-sub">{{ m.timestamp | date:'shortTime' }}</span>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+
+              <!-- Tracked Errors & Failed Sync Operations -->
+              <div class="settings-card paper-panel">
+                <div class="card-header">
+                  <div class="header-title">
+                    <i class="fi fi-rr-triangle-warning text-rose"></i>
+                    <h3>Error, API, Sync & Service Worker Log</h3>
+                  </div>
+                  <span class="badge-mono" [ngClass]="(errorMonitor?.unresolvedCount() || 0) > 0 ? 'badge-rose' : 'badge-emerald'">
+                    {{ errorMonitor?.unresolvedCount() || 0 }} UNRESOLVED
+                  </span>
+                </div>
+                @let errEvents = errorMonitor?.events() || [];
+                @if (errEvents.length === 0) {
+                  <p class="section-subtext">All clear — no runtime, API, sync, or Service Worker errors recorded.</p>
+                } @else {
+                  <div class="mfa-factors-list font-mono">
+                    @for (ev of errEvents.slice(0, 25); track ev.id) {
+                      <div class="webhook-row-card">
+                        <div class="webhook-row-main">
+                          <div>
+                            <span class="badge-mono" [ngClass]="ev.resolved ? 'badge-emerald' : 'badge-rose'">
+                              {{ ev.resolved ? 'RESOLVED' : ev.category.toUpperCase() }}
+                            </span>
+                            @if (ev.entityKey || ev.operation) {
+                              <code style="margin-left: 0.45rem;">{{ ev.entityKey || '' }} {{ ev.operation || '' }}</code>
+                            }
+                          </div>
+                          <div style="font-size: 0.78rem;">{{ ev.message }}</div>
+                          <div class="sec-sub">{{ ev.timestamp | date:'short' }}</div>
+                        </div>
+                        <div class="webhook-row-actions">
+                          @if (!ev.resolved && ev.hasRetry) {
+                            <button type="button" class="btn btn-primary btn-xs" (click)="errorMonitor?.retryEvent(ev.id)">
+                              Retry
+                            </button>
+                          }
+                          <button type="button" class="btn btn-secondary btn-xs" (click)="errorMonitor?.selectedEventForDetails?.set(ev)">
+                            View details
+                          </button>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+          }
         }
       </div>
 
@@ -720,6 +1662,18 @@ export type SettingsSection = 'overview' | 'workflow' | 'notifications' | 'custo
         (confirm)="executeDeleteWorkspace()"
         (cancel)="closeDeleteWorkspaceModal()"
       />
+      @if (showDeleteAccountModal()) {
+        <app-confirm-modal
+          [isOpen]="true"
+          title="Delete Account Permanently"
+          message="This will permanently delete your account, profile, and all owned projects, and revoke all active sessions. Type DELETE to confirm."
+          confirmText="Delete My Account"
+          type="danger"
+          requireText="DELETE"
+          (confirm)="confirmDeleteAccount()"
+          (cancel)="showDeleteAccountModal.set(false)"
+        />
+      }
     </div>
   `,
   styles: [`
@@ -1582,16 +2536,423 @@ export type SettingsSection = 'overview' | 'workflow' | 'notifications' | 'custo
         font-size: 0.75rem;
       }
     }
+  .perm-readonly-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.65rem 0.85rem;
+    margin-bottom: 1rem;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    background: rgba(245, 158, 11, 0.08);
+    border-radius: var(--radius-xs);
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+  }
+  .rbac-table-wrap {
+    overflow-x: auto;
+    margin-top: 0.75rem;
+  }
+  .rbac-matrix-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+  }
+  .rbac-matrix-table th,
+  .rbac-matrix-table td {
+    padding: 0.65rem 0.75rem;
+    border-bottom: 1px solid var(--border-subtle);
+    text-align: center;
+  }
+  .rbac-matrix-table th:first-child,
+  .rbac-matrix-table td:first-child {
+    text-align: left;
+  }
+  .rbac-matrix-table th {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    letter-spacing: 0.05em;
+  }
+  .rbac-matrix-table .active-role-col {
+    background: rgba(6, 182, 212, 0.08);
+  }
+  .perm-name {
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .perm-desc {
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    margin-top: 0.15rem;
+  }
+  .rbac-yes {
+    color: #22c55e;
+    font-weight: 700;
+    font-size: 0.95rem;
+  }
+  .rbac-no {
+    color: var(--text-muted);
+    opacity: 0.45;
+  }
+  .security-sections-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .security-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: var(--radius-xs);
+    font-size: 0.78rem;
+    background: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    color: #4ade80;
+  }
+  .security-banner.error {
+    background: rgba(244, 63, 94, 0.12);
+    border-color: rgba(244, 63, 94, 0.35);
+    color: #fb7185;
+  }
+  .security-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.5rem 0;
+  }
+  .sec-label {
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .sec-val {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-top: 0.15rem;
+  }
+  .sec-sub {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-top: 0.2rem;
+  }
+  .oauth-providers-bar {
+    margin-top: 0.85rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+  .oauth-btn-row {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .password-update-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 0.6rem;
+    align-items: center;
+  }
+  .mfa-factors-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+  }
+  .mfa-factor-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xs);
+    font-size: 0.78rem;
+  }
+  .mfa-enroll-box {
+    padding: 0.85rem;
+    margin-top: 0.5rem;
+    background: var(--bg-surface-subtle);
+  }
+  .mfa-enroll-grid {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .mfa-qr-img {
+    width: 140px;
+    height: 140px;
+    background: #fff;
+    padding: 6px;
+    border-radius: 6px;
+  }
+  .mfa-enroll-details {
+    flex: 1;
+    min-width: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .mfa-secret-code {
+    padding: 0.35rem 0.5rem;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 4px;
+    font-size: 0.75rem;
+    word-break: break-all;
+  }
+  .mfa-verify-row {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .session-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  .session-item {
+    display: flex;
+    flex-direction: column;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xs);
+  }
+  .session-actions-bar {
+    display: flex;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+  .api-key-create-row {
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .api-key-create-row .form-input {
+    flex: 1;
+    min-width: 200px;
+  }
+  .raw-key-box {
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    border-left: 3px solid var(--amber, #f59e0b);
+  }
+  .raw-key-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin-top: 0.35rem;
+  }
+  .api-endpoints-ref {
+    margin-top: 1rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    font-size: 0.74rem;
+  }
+  .endpoint-line {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .ep-method {
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+    font-size: 0.65rem;
+    font-weight: 700;
+  }
+  .ep-get { background: rgba(6, 182, 212, 0.15); color: #22d3ee; }
+  .ep-post { background: rgba(34, 197, 94, 0.15); color: #4ade80; }
+  .ep-patch { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+  .webhook-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.55rem;
+    margin-bottom: 0.75rem;
+  }
+  .webhook-events-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-bottom: 0.75rem;
+  }
+  .webhook-ev-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.55rem;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--border-subtle);
+    font-size: 0.72rem;
+    cursor: pointer;
+  }
+  .webhook-ev-chip.selected {
+    border-color: var(--accent-cyan, #06b6d4);
+    background: rgba(6, 182, 212, 0.1);
+  }
+  .webhook-row-card {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xs);
+    flex-wrap: wrap;
+  }
+  .webhook-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+  .webhook-url-text {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    word-break: break-all;
+  }
+  .webhook-ev-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+  .webhook-row-actions {
+    display: flex;
+    gap: 0.35rem;
+    align-items: center;
+  }
+  .presets-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.75rem;
+  }
+  .preset-card {
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    background: var(--bg-surface-subtle);
+  }
+  .preset-title {
+    font-weight: 700;
+    font-size: 0.8rem;
+  }
+  .preset-desc {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    flex: 1;
+  }
+  .auto-builder-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+  .auto-clause-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .auto-clause-row .form-input {
+    flex: 1;
+    min-width: 140px;
+  }
+  .clause-pill {
+    display: inline-block;
+    min-width: 54px;
+    text-align: center;
+    padding: 0.22rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.68rem;
+    font-weight: 700;
+  }
+  .clause-when { background: rgba(6, 182, 212, 0.16); color: #22d3ee; }
+  .clause-if { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+  .clause-then { background: rgba(34, 197, 94, 0.16); color: #4ade80; }
+  .pending-actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .btn-chip-x {
+    background: none;
+    border: none;
+    color: inherit;
+    cursor: pointer;
+    margin-left: 0.25rem;
+    font-weight: 700;
+  }
   `]
 })
 export class SettingsComponent {
   activeSection = signal<SettingsSection>('overview');
   activeProject = computed(() => this.projectService.activeProject());
+  readonly rolesList = PROJECT_ROLES;
+  readonly permissionDefs = PERMISSION_DEFINITIONS;
+
+  roleHasPerm(role: ProjectRole, perm: ProjectPermission): boolean {
+    return !!PERMISSION_MATRIX[role]?.[perm];
+  }
+
+  canDeleteProject(projectId: string): boolean {
+    return this.projectService.can('delete_project', projectId);
+  }
+
+  canManageWorkflow(projectId: string): boolean {
+    return this.projectService.can('manage_workflow', projectId);
+  }
   accessModalOpen = signal<boolean>(false);
   editProjectModalOpen = signal<boolean>(false);
   resetConfirmOpen = signal<boolean>(false);
   showDeleteWorkspaceModal = signal<boolean>(false);
+  showDeleteAccountModal = signal<boolean>(false);
   projectToDelete = signal<Project | null>(null);
+  securityBusy = signal<boolean>(false);
+  securityBanner = signal<{ text: string; error: boolean } | null>(null);
+  mfaFactors = signal<MfaFactorSummary[]>([]);
+  mfaEnrollment = signal<{ factorId: string; qrCode?: string; secret?: string } | null>(null);
+  mfaVerifyCode = '';
+  newPasswordInput = '';
+  confirmNewPasswordInput = '';
+  readonly webhookEventsList = WEBHOOK_EVENTS;
+  readonly automationTriggers = AUTOMATION_TRIGGERS;
+  readonly automationActions = AUTOMATION_ACTIONS;
+  readonly automationPresets = BUILT_IN_AUTOMATION_PRESETS;
+  readonly formatAutoRule = formatAutomationRuleSummary;
+  automationBanner = signal<{ text: string; error: boolean } | null>(null);
+  newAutoRuleName = '';
+  newAutoTrigger: AutomationTriggerType = 'status_changed';
+  newAutoCondField: AutomationConditionField = 'status';
+  newAutoCondOp: AutomationConditionOperator = 'equals';
+  newAutoCondValue = '';
+  newAutoActionType: AutomationActionType = 'notify_reporter';
+  newAutoActionValue = '';
+  pendingAutoActions = signal<AutomationAction[]>([]);
+  integrationBanner = signal<{ text: string; error: boolean } | null>(null);
+  newlyGeneratedRawKey = signal<string | null>(null);
+  newApiKeyName = '';
+  newWebhookName = '';
+  newWebhookUrl = '';
+  newWebhookSecret = '';
+  selectedWebhookEvents = signal<WebhookEventType[]>([
+    'task.created',
+    'task.updated',
+    'task.completed',
+    'task.assigned',
+    'comment.created'
+  ]);
   columns: Workflow[] = [];
   deletedColumnIds: string[] = [];
   newColumnName = '';
@@ -1602,7 +2963,11 @@ export class SettingsComponent {
     public workflowService: WorkflowService,
     public workspaceService: WorkspaceService,
     public taskService: TaskService,
-    public pushService: PushNotificationService
+    public pushService: PushNotificationService,
+    public authService?: AuthService,
+    public webhookService?: WebhookService,
+    public automationService?: AutomationService,
+    public errorMonitor?: ErrorMonitorService
   ) {
     effect(() => {
       const proj = this.activeProject();
@@ -1620,14 +2985,316 @@ export class SettingsComponent {
     this.deletedColumnIds = [];
   }
 
-  formatDate(dateStr?: string): string {
-    if (!dateStr) return 'N/A';
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-    } catch {
-      return dateStr;
+  async openSecuritySection() {
+    this.activeSection.set('security');
+    this.securityBanner.set(null);
+    await this.refreshMfaFactors();
+  }
+
+  async openIntegrationsSection(projectId: string) {
+    this.activeSection.set('integrations');
+    this.integrationBanner.set(null);
+    this.newlyGeneratedRawKey.set(null);
+    await this.webhookService?.loadForProject(projectId);
+  }
+
+  async generateApiKey(projectId: string) {
+    if (!this.webhookService) return;
+    const { rawKey } = await this.webhookService.createApiKey(projectId, this.newApiKeyName || 'External API Key');
+    this.newlyGeneratedRawKey.set(rawKey);
+    this.newApiKeyName = '';
+    this.integrationBanner.set({ text: 'API key generated. Copy it now — it will not be shown again.', error: false });
+  }
+
+  async copyRawApiKey(rawKey: string) {
+    const ok = await copyToClipboard(rawKey);
+    if (ok) {
+      this.integrationBanner.set({ text: 'API key copied to clipboard.', error: false });
     }
+  }
+
+  async revokeKey(keyId: string) {
+    if (!this.webhookService) return;
+    await this.webhookService.revokeApiKey(keyId);
+    this.integrationBanner.set({ text: 'API key revoked.', error: false });
+  }
+
+  isWebhookEventSelected(ev: WebhookEventType): boolean {
+    return this.selectedWebhookEvents().includes(ev);
+  }
+
+  toggleWebhookEventSelection(ev: WebhookEventType) {
+    this.selectedWebhookEvents.update(list =>
+      list.includes(ev) ? list.filter(x => x !== ev) : [...list, ev]
+    );
+  }
+
+  async addWebhook(projectId: string) {
+    if (!this.webhookService) return;
+    const created = await this.webhookService.createWebhook(projectId, {
+      name: this.newWebhookName || 'Webhook',
+      url: this.newWebhookUrl,
+      secret: this.newWebhookSecret,
+      events: this.selectedWebhookEvents()
+    });
+    if (!created) {
+      this.integrationBanner.set({ text: 'Please enter a valid http:// or https:// webhook URL.', error: true });
+      return;
+    }
+    this.newWebhookName = '';
+    this.newWebhookUrl = '';
+    this.newWebhookSecret = '';
+    this.integrationBanner.set({ text: `Webhook "${created.name}" registered.`, error: false });
+  }
+
+  async testWebhook(webhookId: string) {
+    if (!this.webhookService) return;
+    const res = await this.webhookService.sendTestWebhook(webhookId);
+    if (res?.success) {
+      this.integrationBanner.set({ text: `Test delivery succeeded (HTTP ${res.status_code || 200}).`, error: false });
+    } else {
+      this.integrationBanner.set({ text: `Test delivery logged (${res?.error_message || 'CORS / endpoint unreachable from browser'}).`, error: true });
+    }
+  }
+
+  async toggleHook(id: string, active: boolean) {
+    await this.webhookService?.toggleWebhook(id, active);
+  }
+
+  async removeHook(id: string) {
+    await this.webhookService?.deleteWebhook(id);
+    this.integrationBanner.set({ text: 'Webhook deleted.', error: false });
+  }
+
+  async openAutomationsSection(projectId: string) {
+    this.activeSection.set('automations');
+    this.automationBanner.set(null);
+    await this.automationService?.loadForProject(projectId);
+  }
+
+  selectedAutoActionNeedsValue(): boolean {
+    return !!this.automationActions.find(a => a.value === this.newAutoActionType)?.needsValue;
+  }
+
+  selectedAutoActionPlaceholder(): string {
+    return this.automationActions.find(a => a.value === this.newAutoActionType)?.placeholder || 'Value';
+  }
+
+  addPendingAutoAction() {
+    const needsVal = this.selectedAutoActionNeedsValue();
+    const val = this.newAutoActionValue.trim();
+    if (needsVal && !val) return;
+    this.pendingAutoActions.update(list => [
+      ...list,
+      { type: this.newAutoActionType, ...(needsVal ? { value: val } : {}) }
+    ]);
+    this.newAutoActionValue = '';
+  }
+
+  removePendingAutoAction(index: number) {
+    this.pendingAutoActions.update(list => list.filter((_, i) => i !== index));
+  }
+
+  async saveCustomAutomation(projectId: string) {
+    if (!this.automationService) return;
+    let actions = [...this.pendingAutoActions()];
+    if (actions.length === 0) {
+      const needsVal = this.selectedAutoActionNeedsValue();
+      const val = this.newAutoActionValue.trim();
+      if (!needsVal || val) {
+        actions.push({ type: this.newAutoActionType, ...(needsVal ? { value: val } : {}) });
+      }
+    }
+    if (actions.length === 0) {
+      this.automationBanner.set({ text: 'Add at least one THEN action.', error: true });
+      return;
+    }
+
+    const conditions = this.newAutoCondValue.trim()
+      ? [{ field: this.newAutoCondField, operator: this.newAutoCondOp, value: this.newAutoCondValue.trim() }]
+      : [];
+
+    const created = await this.automationService.createRule(projectId, {
+      name: this.newAutoRuleName.trim() || 'Custom Automation',
+      trigger_type: this.newAutoTrigger,
+      conditions,
+      actions
+    });
+
+    if (created) {
+      this.newAutoRuleName = '';
+      this.newAutoCondValue = '';
+      this.newAutoActionValue = '';
+      this.pendingAutoActions.set([]);
+      this.automationBanner.set({ text: `Automation "${created.name}" created and enabled.`, error: false });
+    }
+  }
+
+  async installAutomationPreset(projectId: string, presetKey: string) {
+    if (!this.automationService) return;
+    const rule = await this.automationService.installPreset(projectId, presetKey);
+    if (rule) {
+      this.automationBanner.set({ text: `Preset "${rule.name}" installed!`, error: false });
+    }
+  }
+
+  async toggleAutoRule(id: string, enabled: boolean) {
+    await this.automationService?.toggleRule(id, enabled);
+  }
+
+  async deleteAutoRule(id: string) {
+    await this.automationService?.deleteRule(id);
+    this.automationBanner.set({ text: 'Automation rule deleted.', error: false });
+  }
+
+  async copyDiagnosticsReport() {
+    if (!this.errorMonitor) return;
+    await copyToClipboard(this.errorMonitor.exportDiagnosticsJson());
+  }
+
+  getSessionSummary() {
+    return this.authService?.getActiveSessionSummary(this.mfaFactors().length) || null;
+  }
+
+  async refreshMfaFactors() {
+    if (!this.authService) return;
+    const { factors } = await this.authService.listMfaFactors();
+    this.mfaFactors.set(factors);
+  }
+
+  async connectOAuth(provider: OAuthProvider) {
+    if (!this.authService) return;
+    this.securityBusy.set(true);
+    const { error } = await this.authService.signInWithOAuth(provider);
+    if (error) {
+      this.securityBanner.set({ text: error.message || 'OAuth sign-in failed.', error: true });
+    } else {
+      this.securityBanner.set({ text: `Redirecting to ${provider === 'azure' ? 'Microsoft' : provider}...`, error: false });
+    }
+    this.securityBusy.set(false);
+  }
+
+  async resendVerification() {
+    if (!this.authService) return;
+    this.securityBusy.set(true);
+    const { error } = await this.authService.resendVerificationEmail();
+    if (error) {
+      this.securityBanner.set({ text: error.message || 'Could not resend verification email.', error: true });
+    } else {
+      this.securityBanner.set({ text: 'Verification email resent! Check your inbox.', error: false });
+    }
+    this.securityBusy.set(false);
+  }
+
+  async sendResetLink() {
+    if (!this.authService) return;
+    const email = this.authService.userEmail();
+    if (!email) {
+      this.securityBanner.set({ text: 'No email associated with this account.', error: true });
+      return;
+    }
+    this.securityBusy.set(true);
+    const { error } = await this.authService.requestPasswordReset(email);
+    if (error) {
+      this.securityBanner.set({ text: error.message || 'Failed to send password reset email.', error: true });
+    } else {
+      this.securityBanner.set({ text: `Password reset link sent to ${email}.`, error: false });
+    }
+    this.securityBusy.set(false);
+  }
+
+  async updateAccountPassword() {
+    if (!this.authService) return;
+    if (this.newPasswordInput !== this.confirmNewPasswordInput) {
+      this.securityBanner.set({ text: 'Passwords do not match.', error: true });
+      return;
+    }
+    this.securityBusy.set(true);
+    const { error } = await this.authService.updatePassword(this.newPasswordInput);
+    if (error) {
+      this.securityBanner.set({ text: error.message || 'Failed to update password.', error: true });
+    } else {
+      this.newPasswordInput = '';
+      this.confirmNewPasswordInput = '';
+      this.securityBanner.set({ text: 'Password updated successfully.', error: false });
+    }
+    this.securityBusy.set(false);
+  }
+
+  async startMfaEnrollment() {
+    if (!this.authService) return;
+    this.securityBusy.set(true);
+    const res = await this.authService.enrollTotpMfa();
+    if (res.error || !res.factorId) {
+      this.securityBanner.set({ text: res.error || 'Could not initiate 2FA enrollment.', error: true });
+    } else {
+      this.mfaEnrollment.set({ factorId: res.factorId, qrCode: res.qrCode, secret: res.secret });
+      this.mfaVerifyCode = '';
+    }
+    this.securityBusy.set(false);
+  }
+
+  async confirmMfaEnrollment() {
+    const enroll = this.mfaEnrollment();
+    if (!this.authService || !enroll) return;
+    this.securityBusy.set(true);
+    const res = await this.authService.verifyTotpMfa(enroll.factorId, this.mfaVerifyCode);
+    if (!res.success) {
+      this.securityBanner.set({ text: res.error || 'Invalid verification code.', error: true });
+    } else {
+      this.mfaEnrollment.set(null);
+      this.mfaVerifyCode = '';
+      await this.refreshMfaFactors();
+      this.securityBanner.set({ text: 'Two-factor authentication enabled!', error: false });
+    }
+    this.securityBusy.set(false);
+  }
+
+  async disableMfaFactor(factorId: string) {
+    if (!this.authService) return;
+    this.securityBusy.set(true);
+    const res = await this.authService.unenrollMfaFactor(factorId);
+    if (!res.success) {
+      this.securityBanner.set({ text: res.error || 'Failed to disable 2FA factor.', error: true });
+    } else {
+      await this.refreshMfaFactors();
+      this.securityBanner.set({ text: 'Two-factor authentication factor removed.', error: false });
+    }
+    this.securityBusy.set(false);
+  }
+
+  async revokeOtherSessions() {
+    if (!this.authService) return;
+    this.securityBusy.set(true);
+    const res = await this.authService.revokeOtherSessions();
+    if (!res.success) {
+      this.securityBanner.set({ text: res.error || 'Failed to revoke other sessions.', error: true });
+    } else {
+      this.securityBanner.set({ text: 'All other active sessions have been revoked.', error: false });
+    }
+    this.securityBusy.set(false);
+  }
+
+  async revokeAllSessions() {
+    if (!this.authService) return;
+    this.securityBusy.set(true);
+    await this.authService.revokeAllSessions();
+    this.securityBusy.set(false);
+  }
+
+  async confirmDeleteAccount() {
+    this.showDeleteAccountModal.set(false);
+    if (!this.authService) return;
+    this.securityBusy.set(true);
+    const res = await this.authService.deleteAccount();
+    if (!res.success) {
+      this.securityBanner.set({ text: res.error || 'Failed to delete account.', error: true });
+    }
+    this.securityBusy.set(false);
+  }
+
+  formatDate(dateStr?: string): string {
+    return formatShortDate(dateStr, 'N/A');
   }
 
   getWorkspaceTaskCount(projectId: string): number {
@@ -1641,6 +3308,22 @@ export class SettingsComponent {
   newCustomFieldName = '';
   newCustomFieldType: CustomFieldType = 'text';
   newCustomFieldOptions = '';
+
+  readonly notificationEventItems: Array<{ type: NotificationEventType; label: string }> = [
+    { type: 'task_assigned', label: 'Task assigned to you' },
+    { type: 'mention', label: 'You were mentioned (@user)' },
+    { type: 'due_tomorrow', label: 'Task due tomorrow' },
+    { type: 'overdue', label: 'Task overdue' },
+    { type: 'comment_added', label: 'Comment added' },
+    { type: 'comment_reply', label: 'Comment reply' },
+    { type: 'status_change', label: 'Status changed' },
+    { type: 'priority_change', label: 'Priority changed' },
+    { type: 'task_blocked', label: 'Task blocked' },
+    { type: 'sprint_started', label: 'Sprint started' },
+    { type: 'sprint_ending', label: 'Sprint ending' },
+    { type: 'milestone_completed', label: 'Milestone completed' },
+    { type: 'project_added', label: 'Added to a project' }
+  ];
 
   async addProjectCustomField(projectId: string) {
     const name = this.newCustomFieldName.trim();

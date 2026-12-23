@@ -1,15 +1,15 @@
 import { Component, signal, computed, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ProjectService } from '../../core/services/project.service';
-import { TaskService } from '../../core/services/task.service';
-import { WorkflowService } from '../../core/services/workflow.service';
-import { WorkspaceService } from '../../core/services/workspace.service';
+import { ProjectService } from '../../core/services/project/project.service';
+import { TaskService } from '../../core/services/project/task.service';
+import { WorkflowService } from '../../core/services/project/workflow.service';
+import { WorkspaceService } from '../../core/services/ui/workspace.service';
 import { Project, Task } from '../../core/models/project.model';
-import { isDueSoon, isOverdue } from '../../core/utils/date.util';
-import { ProjectModalComponent } from '../../shared/components/project-modal';
-import { WorkflowModalComponent } from '../../shared/components/workflow-modal';
-import { ConfirmModalComponent } from '../../shared/components/confirm-modal';
+import { isDueSoon, isOverdue } from '../../core/utils/ui/date.util';
+import { ProjectModalComponent } from '../../shared/components/modals/project-modal';
+import { WorkflowModalComponent } from '../../shared/components/modals/workflow-modal';
+import { ConfirmModalComponent } from '../../shared/components/modals/confirm-modal';
 import { LazyImageDirective } from '../../shared/directives/lazy-image.directive';
 
 @Component({

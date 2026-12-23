@@ -1,178 +1,183 @@
-# bilo - Technical Architecture Specification
+# Bilo — System Architecture (`v2.0.37`)
 
-## 1. Executive Overview
+## 0. Conceptual Domain Model & Product Scope
 
-**bilo** is a personal, minimalist developer project management application designed for solo developers building and maintaining software projects. It answers the core question: **"What should I work on next?"** with a fast, keyboard-driven Angular 21 architecture featuring Server-Side Rendering (SSR), Client Hydration with Event Replay, Offline PWA resilience, and PostgreSQL Row-Level Security (RLS).
+```text
+BILO
+│
+├── PROJECT
+│   ├── Goals / Objectives
+│   ├── Roadmap
+│   ├── Milestones
+│   ├── Releases
+│   ├── Sprints
+│   ├── Epics
+│   ├── Tasks
+│   │   ├── Subtasks
+│   │   ├── Dependencies
+│   │   ├── Comments
+│   │   ├── Attachments
+│   │   ├── Activity
+│   │   ├── Estimates
+│   │   ├── Labels
+│   │   └── Custom Fields
+│   └── Analytics / Health
+│
+└── Execution Views
+    ├── Kanban
+    ├── Backlog
+    ├── Calendar
+    ├── Timeline
+    └── My Work
+```
+
+### Product Non-Goals (Intentional Focus Boundaries)
+Bilo is deliberately focused on **minimalist, developer-first project management**. The following generic all-in-one capabilities are **out of scope**:
+- Chat / instant messaging
+- Whiteboards / diagramming suites
+- Large wiki / document suites
+- CRM, Invoicing, or Expense management
+- HR or Time-off management
+- Heavy BI reporting suites or generic third-party widget ecosystems
 
 ---
 
-## 2. Product Principles & Architecture Goals
+## 1. High-Level System Architecture
 
-1. **Minimalist & Fast**: Sub-second UI interactions, streamlined data models, keyboard-driven hotkeys (`Cmd+K`, `N`, `1-6`, `?`).
-2. **Developer-First Data Model**: Built-in support for code repositories, technical notes, bug reports, custom status workflows, and styled Excel exports.
-3. **Personal-First Isolation**: Strict single-user PostgreSQL Row-Level Security (RLS) data isolation.
-4. **Anywhere Access**: Responsive layout, Progressive Web App (PWA) offline queueing, and Angular 21 SSR + Hydration with Event Replay.
-5. **Quality Assurance**: Unit test suites powered by Vitest and End-to-End browser test automation powered by Playwright.
-
----
-
-## 3. High-Level Architecture Diagrams
-
-### 3.1 System Architecture
+Bilo is a client-side **Angular 21 Standalone SPA / PWA** backed by **Supabase PostgreSQL**, **Supabase Auth**, **Supabase Realtime**, **Supabase Storage**, and **Supabase Edge Functions** (`bilo-api`).
 
 ```mermaid
-graph TD
-    subgraph Client["CLIENT LAYER (Browser / PWA / Installed Desktop)"]
-        UI["Angular 21 Standalone UI (Components & Directives)"]
-        Signals["State Management (Angular Signals & Computed State)"]
-        LocalCache["Browser Cache (LocalStorage & Offline Queue)"]
-        SW["Service Worker (Offline Caching & PWA Manifest)"]
-        UI --> Signals
-        Signals <--> LocalCache
-        UI <--> SW
+flowchart TB
+    subgraph Client["Angular 21 SPA / PWA (Browser & Mobile)"]
+        UI["Workspaces UI (Today, Backlog, Kanban, Calendar/Gantt, Archive, Settings, Planning)"]
+        Signals["Reactive Signals State (ProjectService, TaskService, WorkflowService, PlanningService)"]
+        Engines["Domain Engines (AutomationService, WebhookService, RealtimeService, ErrorMonitorService)"]
+        SW["Service Worker (sw.js — App Shell, VAPID Push Actions, Share Target, Deep Links)"]
     end
 
-    subgraph SSRLayer["SERVER & HYDRATION LAYER"]
-        NodeApp["Node Express Server (server.ts)"]
-        SSREngine["@angular/ssr (AngularNodeAppEngine)"]
-        Hydrate["Client Hydration (provideClientHydration + Event Replay)"]
-        NodeApp --> SSREngine
-        SSREngine --> Hydrate
+    subgraph Supabase["Supabase Cloud Platform"]
+        Auth["Supabase Auth (Email, Magic Link, GitHub/Google/Microsoft OAuth, TOTP MFA)"]
+        PG["PostgreSQL + Row-Level Security (RBAC Matrix & Triggers)"]
+        RT["Supabase Realtime (postgres_changes & Presence)"]
+        Storage["Supabase Storage (Avatars & Attachments)"]
+        Edge["Edge Function: bilo-api (Projects, Tasks & Comments REST API)"]
     end
 
-    subgraph Backend["BACKEND & DATA LAYER (Supabase BaaS)"]
-        Auth["Supabase Auth (Email / Magic Links)"]
-        DB[(PostgreSQL Database with RLS)]
-        Auth <--> DB
+    subgraph External["External Developer Systems"]
+        Git["GitHub / GitLab (Branches, PRs, Commits, CI/CD)"]
+        Hooks["Outbound Webhook Receivers (HMAC-SHA256 Signed)"]
     end
 
-    Client <-->|HTTPS REST / WebSockets| Backend
-    Client <-->|SSR Pre-render Request| SSRLayer
-    SSRLayer <-->|Server-side Queries| Backend
+    UI <--> Signals
+    Signals <--> Engines
+    UI <--> SW
+    Signals -->|Direct Network-Only HTTPS| PG
+    Signals -->|Auth & MFA| Auth
+    Signals <-->|WebSocket Sync & Presence| RT
+    Signals -->|Media Uploads| Storage
+    Engines -->|Signed HTTP POST| Hooks
+    Edge -->|Service Role + API Key SHA-256| PG
+    Edge -->|Signed HTTP POST| Hooks
+    Git -.->|Branch/PR/CI Metadata & Linking| Signals
 ```
 
 ---
 
-### 3.2 Offline-First Data Synchronization Sequence
+## 2. Frontend Architecture & Folder Map
+
+```text
+src/app/
+├── core/
+│   ├── models/                # Domain interfaces & types (+ index.ts)
+│   ├── services/
+│   │   ├── auth/              # AuthService, SupabaseService, RealtimeService
+│   │   ├── project/           # ProjectService, TaskService, WorkflowService, PlanningService, SavedViewService, TimeTrackerService
+│   │   ├── integrations/      # AutomationService, WebhookService, PortabilityService, ExcelExportService
+│   │   ├── platform/          # PushNotificationService, PwaInstallService, UpdateService, ErrorMonitorService, GlobalErrorHandler, A11yAnnouncerService
+│   │   └── ui/                # WorkspaceService, ThemeService, ToastService, ProgressService, TaskShareService
+│   ├── utils/
+│   │   ├── task/              # task-key, task-query, task-templates, recurrence, mention, label, attachment, my-work
+│   │   ├── project/           # analytics, project-templates, git-integration, automation-engine, portability
+│   │   ├── security/          # permissions, invite-token, auth-error, rate-limiter, data-validator
+│   │   └── ui/                # a11y, clipboard, date, image-compressor, modal-stack, pwa-deeplink, uuid
+│   └── workers/               # excel-export.worker.ts
+├── features/                  # 1 folder per workspace/page (today, backlog, tasks, calendar, archive, settings, planning, projects, auth, landing, maintenance)
+└── shared/
+    ├── components/
+    │   ├── modals/            # All modal dialogs
+    │   ├── panels/            # gantt-timeline, my-work-panel, project-analytics-panel
+    │   └── ui/                # Reusable UI primitives (select, date-picker, color-picker, rich-editor, command-palette, etc.)
+    └── directives/            # lazy-image.directive.ts
+```
+
+Path aliases (`@core/*`, `@shared/*`, `@features/*`) and barrel `index.ts` exports are configured in `tsconfig.json`.
+
+- **Framework**: Angular 21 (`@angular/core`, standalone components, zoneless-ready Signals, `withHashLocation()`).
+- **Workspaces (`WorkspaceService`)**:
+  - `01 TODAY`: Focus dashboard, Project Analytics (velocity, cycle/lead time, throughput, aging, blocked count), Workload & Team Capacity.
+  - `02 BACKLOG`: Searchable/filterable table with structured query language (`assignee:me priority:urgent`), Saved Views, and batch operations.
+  - `03 TASKS`: Drag-and-drop Kanban board (`@angular/cdk/drag-drop`), mobile scroll-snap columns, and touch swipe task actions.
+  - `04 CALENDAR`: Month Calendar and interactive Gantt / Timeline view (drag-to-move, drag-to-resize, milestones, SVG dependency arrows).
+  - `05 ARCHIVE`: Completed tasks, CSV/Excel/JSON/PDF export, Jira/Linear/Trello/GitHub Issues import, and recoverable Trash Bin with retention policy.
+  - `06 SETTINGS`: Workspace metadata, Status Workflow & transitions, Custom Fields, Push Notifications, RBAC Permissions Matrix, Account & Security, API & Webhooks, WHEN/IF/THEN Automation Engine, and Monitoring & Diagnostics.
+  - `07 PLANNING`: Project Goals & Objectives, Roadmap (Timeline & Quarters), Milestones, Epics Hierarchy, Sprints/Iterations, and Releases/Versions.
+
+---
+
+## 3. Network-Only Synchronization & Realtime Collaboration
+
+> **Architecture Decision (since `v1.3.0`)**: Bilo intentionally removed local offline mutation queues (`SyncService`) in favor of a **strict Network-Only persistence model** paired with **Supabase Realtime** and **retryable error recovery**.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor User
-    participant UI as Angular Component
-    participant Signal as Angular Signal State
-    participant Storage as LocalStorage Cache
-    participant Sync as SyncService Queue
-    participant DB as Supabase PostgreSQL (RLS)
+    participant UserA as User A (Browser)
+    participant TaskSvc as TaskService
+    participant ErrMon as ErrorMonitorService
+    participant PG as Supabase PostgreSQL
+    participant RT as Supabase Realtime
+    participant UserB as User B (Browser)
 
-    User->>UI: Performs Action (e.g. Create Task / Move Status)
-    UI->>Signal: Mutates local signal state (Sub-second UI update)
-    Signal->>Storage: Persists payload to local browser cache
-
-    alt Network Status is ONLINE
-        Signal->>DB: Sends async REST mutation to Supabase
-        DB-->>Signal: Returns updated database record
-    else Network Status is OFFLINE
-        Signal->>Sync: Pushes operation to pendingSyncQueue
-        Sync->>Storage: Persists queue to localStorage
-        Note over Sync,DB: Waiting for 'online' event...
-        User-->>Sync: Reconnects to Internet ('online' fired)
-        Sync->>DB: Flushes pendingSyncQueue mutations in order
-        DB-->>Signal: Re-syncs latest database state
+    UserA->>TaskSvc: Update task (BIL-102 -> In Review)
+    TaskSvc->>PG: Direct HTTPS UPDATE (RLS enforced)
+    alt Network / DB Error
+        PG-->>TaskSvc: Error (e.g. 504 / RLS)
+        TaskSvc->>ErrMon: captureSyncFailure("BIL-102", "UPDATE_TASK", retryFn)
+        ErrMon-->>UserA: Banner: "Sync failed — BIL-102 UPDATE_TASK — Retry / View details"
+    else Success
+        PG-->>TaskSvc: 200 OK
+        PG->>RT: Broadcast postgres_changes event
+        RT->>UserB: Live state update + Presence indicator
     end
 ```
 
+- **Read Cache**: Lightweight `localStorage` snapshots speed up initial paint; all writes require active connectivity (`SupabaseService.isOnline()`).
+- **Network Loss UX**: When `navigator.onLine` drops, the top bar surfaces a `NO NETWORK` badge with a one-click `Retry` connectivity probe.
+- **Failed Write Recovery**: `ErrorMonitorService` captures failed `CREATE_TASK` / `UPDATE_TASK` calls and presents an actionable banner (`Sync failed — BIL-102 UPDATE_TASK — Retry / View details`).
+
 ---
 
-### 3.3 Angular 21 SSR & Event Replay Hydration Lifecycle
+## 4. Workflow Engine & Automation Engine (WHEN / IF / THEN)
 
 ```mermaid
-graph LR
-    Req["1. User Request (HTTP GET /)"] --> Express["2. Node Express Server (server.ts)"]
-    Express --> Engine["3. AngularNodeAppEngine Pre-renders App"]
-    Engine --> Payload["4. HTML Sent with Pre-rendered DOM + Event Replay Script"]
-    Payload --> Browser["5. Browser Renders Instant Visual Content (FCP)"]
-    Browser --> Hydration["6. Client Hydrates Angular Signals & Replays User Interactions"]
+flowchart LR
+    Event["Task Event (Created / Status / Priority / Assignee / PR Merged / Comment)"]
+    WF["WorkflowService Transition Guard (allow_all or allowed_transitions)"]
+    Auto["AutomationService Rule Matcher (WHEN + IF conditions)"]
+    Act["THEN Actions (Set Status, Archive, Assign, Add Label, Notify Reporter/Admin/Assignee)"]
+    Hook["WebhookService Outbound Dispatcher (HMAC-SHA256)"]
+
+    Event --> WF
+    WF -->|Allowed| Auto
+    Auto -->|Matched & Loop-Guarded| Act
+    Event --> Hook
 ```
+
+- **Workflow Engine (`WorkflowService`)**: Per-project custom columns (`Backlog`, `To Do`, `In Progress`, `Code Review`, `Testing`, `Done`, etc.) with `allow_all_transitions` or strict transition matrices and 1-click Sequential Pipeline presets.
+- **Automation Engine (`AutomationService` + `automation-engine.util.ts`)**: Evaluates `WHEN` triggers + `IF` conditions (`equals`, `not_equals`, `contains`) and executes multi-step `THEN` actions with loop-prevention guards (`executingTaskIds`).
 
 ---
 
-### 3.4 Automated Testing Pipeline
+## 5. Error & Performance Monitoring
 
-```mermaid
-graph TD
-    subgraph UnitTesting["Unit Testing Layer (Vitest)"]
-        VConfig["vitest.config.ts (JSDOM Environment)"]
-        VSetup["src/test-setup.ts (@angular/compiler)"]
-        USpecs["Core Specs (task-key, theme, workspace, workflow, task-share, pwa-install)"]
-        VConfig --> VSetup
-        VSetup --> USpecs
-    end
-
-    subgraph E2ETesting["End-to-End Automation (Playwright)"]
-        PConfig["playwright.config.ts (Headless Chromium)"]
-        WebDev["Web Server Auto-Start (http://localhost:4200)"]
-        ESpecs["E2E Specs (app-smoke, navigation-theme, shortcuts-palette, task-workflow)"]
-        PConfig --> WebDev
-        WebDev --> ESpecs
-    end
-
-    UnitTesting -->|npm test| CI["CI / CD Pipeline"]
-    E2ETesting -->|npm run test:e2e| CI
-```
-
----
-
-## 4. Technology Stack Summary
-
-| Layer | Technology | Purpose |
-| :--- | :--- | :--- |
-| **Frontend Framework** | Angular (v21+) + TypeScript | Standalone components, router binding, signals reactivity |
-| **Server-Side Rendering** | `@angular/ssr` + Node Express | Pre-rendering HTML, client hydration with event replay |
-| **Unit Testing** | Vitest + JSDOM | Sub-second unit tests for services, utilities, and components |
-| **E2E Testing** | Playwright (`@playwright/test`) | Automated end-to-end browser user workflow testing |
-| **Styling & Theme** | Modern CSS Variables & Utilities | Developer high-contrast themes (Dark/Light) |
-| **Backend & Auth** | Supabase (BaaS) | Managed REST/Realtime API and Supabase Auth |
-| **Database** | PostgreSQL + RLS | Relational storage with strict Row-Level Security policies |
-| **App Delivery** | PWA (Service Worker + Manifest) | Fast desktop/mobile loading with offline queueing |
-
----
-
-## 5. Angular Application Directory Structure
-
-```
-src/
-├── app/
-│   ├── core/
-│   │   ├── models/          # TypeScript interfaces (Project, Task, Workflow, etc.)
-│   │   ├── services/        # Supabase, Auth, Workspace, Task, Project, Workflow, Theme, Sync, PWA services
-│   │   └── utils/           # Task key formatter (task-key.util.ts)
-│   ├── features/
-│   │   ├── today/           # "What should I work on next?" dashboard
-│   │   ├── backlog/         # Task backlog and unscheduled items
-│   │   ├── tasks/           # Interactive Kanban workflow board
-│   │   ├── calendar/        # Monthly calendar scheduling drawer
-│   │   ├── archive/         # Work history, activity audit & Excel exports
-│   │   ├── settings/        # Workspace settings & status column configuration
-│   │   └── auth/            # Dedicated sign in / sign up landing page
-│   ├── shared/
-│   │   └── components/      # UI buttons, modals, logo, workspace switcher
-│   ├── app.config.ts        # Client routes & provideClientHydration(withEventReplay())
-│   ├── app.config.server.ts # Server-side app config (provideServerRendering)
-│   └── app.ts               # Shell root component
-├── e2e/                     # Playwright End-to-End browser test suites
-├── docs/                    # Technical API & Database Schema specifications (API.md)
-├── main.ts                  # Client bootstrap entrypoint
-├── main.server.ts           # SSR server bootstrap entrypoint
-├── server.ts                # Express Node SSR server entrypoint
-├── test-setup.ts            # Vitest compiler setup
-├── vitest.config.ts         # Vitest test runner configuration
-├── playwright.config.ts     # Playwright E2E configuration
-└── styles.css               # Global theme tokens and responsive utility classes
-```
-
----
-
-## 6. Detailed API & Database Specification
-
-For full method signatures, reactive signal models, and PostgreSQL schema definitions, refer to the [API & Data Specification](file:///home/habrmnc/habrmnc/bilo/docs/API.md).
+- **`GlobalErrorHandler`**: Captures unhandled Angular exceptions.
+- **`ErrorMonitorService`**: Tracks runtime errors (`window.error`, `unhandledrejection`), API errors, failed syncs with retry closures, Service Worker failures (`UpdateService`), and Web Vitals / API latency metrics (`TTFB`, `DOM_LOAD`, `FCP`, slow queries).

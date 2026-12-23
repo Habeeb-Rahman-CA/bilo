@@ -3,6 +3,28 @@ export type RecurrenceRule = 'none' | 'daily' | 'weekly' | 'monthly' | 'custom';
 export type RecurrenceUnit = 'days' | 'weeks' | 'months';
 export type TaskRelationType = 'blocks' | 'blocked_by' | 'depends_on' | 'related_to' | 'duplicate_of';
 
+export type GitProvider = 'github' | 'gitlab' | 'other';
+export type CiCdProvider = 'github_actions' | 'gitlab_ci' | 'jenkins' | 'azure_devops';
+export type GitPrStatus = 'none' | 'draft' | 'open' | 'approved' | 'merged' | 'closed';
+export type GitCiStatus = 'none' | 'pending' | 'passing' | 'failing';
+export type GitDeploymentStatus = 'none' | 'staging' | 'production' | 'failed';
+
+export interface TaskGitLinks {
+  branch?: string;
+  pr_number?: string;
+  pr_url?: string;
+  pr_status?: GitPrStatus;
+  commit_sha?: string;
+  commit_url?: string;
+  ci_provider?: CiCdProvider;
+  ci_status?: GitCiStatus;
+  build_status?: GitCiStatus;
+  test_status?: GitCiStatus;
+  pipeline_url?: string;
+  deployment_status?: GitDeploymentStatus;
+  deployment_url?: string;
+}
+
 export interface AcceptanceCriterion {
   id: string;
   text: string;
@@ -30,6 +52,111 @@ export interface ParsedTaskAttachment {
 }
 
 export type ProjectRole = 'owner' | 'admin' | 'member' | 'viewer';
+export type WebhookEventType =
+  | 'task.created'
+  | 'task.updated'
+  | 'task.completed'
+  | 'task.assigned'
+  | 'comment.created';
+
+export interface ProjectWebhook {
+  id: string;
+  project_id: string;
+  user_id?: string;
+  name: string;
+  url: string;
+  secret?: string;
+  events: WebhookEventType[];
+  active: boolean;
+  last_triggered_at?: string;
+  last_status_code?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WebhookDelivery {
+  id: string;
+  webhook_id: string;
+  project_id: string;
+  event: WebhookEventType;
+  payload: Record<string, any>;
+  status_code?: number;
+  success: boolean;
+  error_message?: string;
+  delivered_at: string;
+}
+
+export interface ProjectApiKey {
+  id: string;
+  project_id: string;
+  user_id?: string;
+  name: string;
+  key_prefix: string;
+  key_hash: string;
+  scopes: string[];
+  last_used_at?: string;
+  revoked_at?: string | null;
+  created_at: string;
+}
+
+export type AutomationTriggerType =
+  | 'task_created'
+  | 'status_changed'
+  | 'priority_changed'
+  | 'assignee_changed'
+  | 'pr_merged'
+  | 'comment_added';
+
+export type AutomationConditionField = 'status' | 'priority' | 'type' | 'assignee' | 'label';
+export type AutomationConditionOperator = 'equals' | 'not_equals' | 'contains';
+
+export interface AutomationCondition {
+  field: AutomationConditionField;
+  operator: AutomationConditionOperator;
+  value: string;
+}
+
+export type AutomationActionType =
+  | 'set_status'
+  | 'set_priority'
+  | 'assign_user'
+  | 'add_label'
+  | 'archive_task'
+  | 'notify_reporter'
+  | 'notify_admin'
+  | 'notify_assignee';
+
+export interface AutomationAction {
+  type: AutomationActionType;
+  value?: string;
+}
+
+export interface AutomationRule {
+  id: string;
+  project_id: string;
+  user_id?: string;
+  name: string;
+  enabled: boolean;
+  trigger_type: AutomationTriggerType;
+  conditions: AutomationCondition[];
+  actions: AutomationAction[];
+  run_count: number;
+  last_run_at?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AutomationExecutionLog {
+  id: string;
+  rule_id: string;
+  rule_name: string;
+  project_id: string;
+  task_id: string;
+  task_title: string;
+  trigger_type: AutomationTriggerType;
+  actions_summary: string[];
+  executed_at: string;
+}
 export type CustomFieldType = 'text' | 'number' | 'boolean' | 'select' | 'multi_select' | 'date' | 'user' | 'url';
 export type SavedViewGroupBy = 'none' | 'status' | 'priority' | 'type' | 'assignee';
 
@@ -71,6 +198,20 @@ export interface CustomFieldDefinition {
 export type GoalStatus = 'planned' | 'in_progress' | 'achieved' | 'at_risk' | 'cancelled';
 export type MilestoneStatus = 'planned' | 'active' | 'completed' | 'delayed';
 export type SprintStatus = 'planned' | 'active' | 'completed';
+export type ReleaseStatus = 'planned' | 'in_progress' | 'released' | 'archived';
+
+export interface ProjectRelease {
+  id: string;
+  project_id: string;
+  user_id?: string;
+  name: string;
+  status: ReleaseStatus;
+  target_date?: string;
+  released_at?: string;
+  release_notes?: string;
+  created_at: string;
+  updated_at: string;
+}
 
 export interface ProjectSprint {
   id: string;
@@ -86,6 +227,15 @@ export interface ProjectSprint {
   updated_at: string;
 }
 
+export interface GoalObjective {
+  id: string;
+  title: string;
+  current_value?: number;
+  target_value?: number;
+  unit?: string;
+  completed: boolean;
+}
+
 export interface ProjectGoal {
   id: string;
   project_id: string;
@@ -95,6 +245,7 @@ export interface ProjectGoal {
   status: GoalStatus;
   color: string;
   target_date?: string;
+  objectives?: GoalObjective[];
   position: number;
   created_at: string;
   updated_at: string;
@@ -160,6 +311,7 @@ export interface Project {
   image_url?: string;
   icon?: string;
   custom_fields?: CustomFieldDefinition[];
+  auto_move_on_pr_merge?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -203,12 +355,15 @@ export interface Task {
   parent_id?: string;
   milestone_id?: string;
   sprint_id?: string;
+  release_id?: string;
   recurrence_rule?: RecurrenceRule;
   recurrence_interval?: number;
   recurrence_unit?: RecurrenceUnit;
   recurrence_end_date?: string;
   custom_field_values?: Record<string, any>;
   acceptance_criteria?: AcceptanceCriterion[];
+  git_links?: TaskGitLinks;
+  deleted_at?: string | null;
   created_at: string;
   updated_at: string;
 }

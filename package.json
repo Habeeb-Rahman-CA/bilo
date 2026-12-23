@@ -1,6 +1,6 @@
 {
   "name": "bilo",
-  "version": "2.0.12",
+  "version": "2.1.0",
   "description": "bilo — Personal, Minimalist Developer Project Management Workspace & Kanban System",
   "author": "bilet team - habrmnc",
   "license": "MIT",
@@ -18,8 +18,11 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
+    "lint": "tsc --noEmit -p tsconfig.app.json",
+    "format:check": "prettier --check \"src/**/*.{ts,html,css}\"",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "preview": "ng serve --configuration production"

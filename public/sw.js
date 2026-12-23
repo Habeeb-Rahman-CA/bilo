@@ -3,7 +3,7 @@
    Provides App Shell Cache & Network-First / Stale-While-Revalidate Caching
    ========================================================================== */
 
-const CACHE_NAME = 'bilo-pwa-v2.0.12';
+const CACHE_NAME = 'bilo-pwa-v2.1.0';
 
 const STATIC_ASSETS = [
   '/',
@@ -142,8 +142,8 @@ self.addEventListener('push', (event) => {
     vibrate: [100, 50, 100],
     data: data.data || { url: '/' },
     actions: data.actions || [
-      { action: 'open', title: 'Open Workspace' },
-      { action: 'dismiss', title: 'Dismiss' }
+      { action: 'open', title: 'Open' },
+      { action: 'mark_done', title: 'Mark Done' }
     ]
   };
 
@@ -156,18 +156,32 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// Notification Click Listener: Focuses Window or Opens URL
+// Notification Click Listener: Supports Open & Mark Done deep-link actions
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
   if (event.action === 'dismiss') return;
 
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+  const notifData = event.notification.data || {};
+  const taskId = notifData.taskId || null;
+  const actionType = event.action === 'mark_done' ? 'done' : 'open';
+
+  let targetUrl = notifData.url || '/';
+  if (taskId) {
+    targetUrl = `/?task=${encodeURIComponent(taskId)}&action=${actionType}`;
+  }
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if (client.url.includes(self.location.origin) && 'focus' in client) {
+          if (taskId) {
+            client.postMessage({
+              type: 'NOTIFICATION_ACTION',
+              action: event.action === 'mark_done' ? 'mark_done' : 'open',
+              taskId
+            });
+          }
           return client.focus();
         }
       }

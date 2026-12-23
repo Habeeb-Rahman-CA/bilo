@@ -43,3 +43,12 @@ __screenshots__/
 .DS_Store
 Thumbs.db
 .vercel
+
+# Testing & local tool caches
+/test-results
+/playwright-report
+/.npm
+/.angular-config.json
+/supabase/.temp
+*.local
+recovery-codes.txt

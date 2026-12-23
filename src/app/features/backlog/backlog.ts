@@ -1,21 +1,23 @@
 import { Component, signal, computed, effect, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { TaskService } from '../../core/services/task.service';
-import { ProjectService } from '../../core/services/project.service';
-import { WorkflowService } from '../../core/services/workflow.service';
-import { WorkspaceService } from '../../core/services/workspace.service';
-import { TaskShareService } from '../../core/services/task-share.service';
-import { SavedViewService } from '../../core/services/saved-view.service';
-import { PlanningService } from '../../core/services/planning.service';
+import { TaskService } from '../../core/services/project/task.service';
+import { ProjectService } from '../../core/services/project/project.service';
+import { WorkflowService } from '../../core/services/project/workflow.service';
+import { WorkspaceService } from '../../core/services/ui/workspace.service';
+import { TaskShareService } from '../../core/services/ui/task-share.service';
+import { SavedViewService } from '../../core/services/project/saved-view.service';
+import { PlanningService } from '../../core/services/project/planning.service';
+import { AuthService } from '../../core/services/auth/auth.service';
 import { Task, SavedView, SavedViewGroupBy } from '../../core/models/project.model';
-import { getTaskKey } from '../../core/utils/task-key.util';
-import { compareDueDates, getLocalDateString, getOffsetDateString } from '../../core/utils/date.util';
+import { getTaskKey } from '../../core/utils/task/task-key.util';
+import { parseTaskQuery, matchesTaskQuery } from '../../core/utils/task/task-query.util';
+import { compareDueDates, getLocalDateString, getOffsetDateString } from '../../core/utils/ui/date.util';
 import { ScrollingModule } from '@angular/cdk/scrolling';
-import { TaskDetailModalComponent } from '../../shared/components/task-detail-modal';
-import { TaskModalComponent } from '../../shared/components/task-modal';
-import { SelectComponent, SelectOption } from '../../shared/components/select';
-import { ConfirmModalComponent } from '../../shared/components/confirm-modal';
+import { TaskDetailModalComponent } from '../../shared/components/modals/task-detail-modal';
+import { TaskModalComponent } from '../../shared/components/modals/task-modal';
+import { SelectComponent, SelectOption } from '../../shared/components/ui/select';
+import { ConfirmModalComponent } from '../../shared/components/modals/confirm-modal';
 
 @Component({
   selector: 'app-backlog',
@@ -118,7 +120,7 @@ import { ConfirmModalComponent } from '../../shared/components/confirm-modal';
           <input
             type="text"
             class="search-input font-mono"
-            placeholder="Search tasks by key, title, description..."
+            placeholder="Search tasks or query (e.g. assignee:me priority:urgent status:in-progress due:<2026-10-01)..."
             [ngModel]="rawSearchQuery()"
             (ngModelChange)="onSearchInput($event)"
           />
@@ -425,9 +427,11 @@ import { ConfirmModalComponent } from '../../shared/components/confirm-modal';
 
                 <!-- Actions -->
                 <div class="cell-actions" (click)="$event.stopPropagation()">
-                  <button class="action-btn btn-danger-action" (click)="deleteTask(t)" title="Delete task permanently">
-                    <i class="fi fi-rr-trash"></i>
-                  </button>
+                  @if (projectService.can('delete_task', t.project_id)) {
+                    <button class="action-btn btn-danger-action" (click)="deleteTask(t)" title="Move task to Trash">
+                      <i class="fi fi-rr-trash"></i>
+                    </button>
+                  }
                 </div>
               </div>
             }
@@ -1325,7 +1329,8 @@ export class BacklogComponent implements OnInit, OnDestroy {
     public workspaceService: WorkspaceService,
     public taskShareService: TaskShareService,
     public savedViewService: SavedViewService,
-    public planningService?: PlanningService
+    public planningService?: PlanningService,
+    public authService?: AuthService
   ) {
     const saved = localStorage.getItem('bilo_backlog_filters');
     if (saved) {
@@ -1585,12 +1590,27 @@ export class BacklogComponent implements OnInit, OnDestroy {
     const dueFilter = this.selectedDueDateFilter().toLowerCase();
     const sort = this.sortBy();
 
-    if (q) {
-      list = list.filter(t =>
-        t.title.toLowerCase().includes(q) ||
-        (t.description && t.description.toLowerCase().includes(q)) ||
-        t.id.toLowerCase().includes(q)
-      );
+    const rawQ = this.searchQuery().trim();
+    if (rawQ) {
+      const parsedQuery = parseTaskQuery(rawQ);
+      if (parsedQuery.hasOperators) {
+        const myNames: string[] = [];
+        const uName = this.authService?.userName?.();
+        const uEmail = this.authService?.userEmail?.();
+        if (uName) myNames.push(uName);
+        if (uEmail) {
+          myNames.push(uEmail);
+          myNames.push(uEmail.split('@')[0]);
+        }
+        list = list.filter(t => matchesTaskQuery(t, parsedQuery, { currentUserNames: myNames }));
+      } else {
+        const q = rawQ.toLowerCase();
+        list = list.filter(t =>
+          t.title.toLowerCase().includes(q) ||
+          (t.description && t.description.toLowerCase().includes(q)) ||
+          t.id.toLowerCase().includes(q)
+        );
+      }
     }
 
     if (type !== 'all') {

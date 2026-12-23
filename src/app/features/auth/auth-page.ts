@@ -1,11 +1,11 @@
 import { Component, signal, Input, Output, EventEmitter, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AuthService } from '../../core/services/auth.service';
-import { WorkspaceService } from '../../core/services/workspace.service';
-import { ThemeService } from '../../core/services/theme.service';
-import { BiloLogoComponent } from '../../shared/components/bilo-logo';
-import { formatAuthError } from '../../core/utils/auth-error.util';
+import { AuthService, OAuthProvider } from '../../core/services/auth/auth.service';
+import { WorkspaceService } from '../../core/services/ui/workspace.service';
+import { ThemeService } from '../../core/services/ui/theme.service';
+import { BiloLogoComponent } from '../../shared/components/ui/bilo-logo';
+import { formatAuthError } from '../../core/utils/security/auth-error.util';
 
 @Component({
   selector: 'app-auth-page',
@@ -46,7 +46,7 @@ import { formatAuthError } from '../../core/utils/auth-error.util';
               <span class="hero-badge"><i class="fi fi-rr-shield-check"></i> CLOUD SECURE WORKSPACE</span>
               <h1 class="hero-title">Developer Project & Kanban Hub</h1>
               <p class="hero-desc">
-                Minimalist personal workspace with backlog, custom workflows, offline PWA sync, and row-level security.
+                Minimalist developer workspace with Kanban, sprints, roadmaps, real-time cloud collaboration, and server-side RBAC security.
               </p>
 
               <div class="hero-features font-mono">
@@ -88,11 +88,57 @@ import { formatAuthError } from '../../core/utils/auth-error.util';
 
             <!-- Header Info -->
             <div class="form-header">
-              <h2>{{ mode() === 'login' ? 'Welcome Back' : 'Get Started with bilo' }}</h2>
+              <h2>
+                @switch (mode()) {
+                  @case ('signup') { Get Started with bilo }
+                  @case ('reset') { Reset Your Password }
+                  @default { Welcome Back }
+                }
+              </h2>
               <p class="form-subtext font-mono">
-                {{ mode() === 'login' ? 'Sign in to access your projects and Today dashboard' : 'Create an account to start managing projects with security' }}
+                @switch (mode()) {
+                  @case ('signup') { Create an account to start managing projects with security }
+                  @case ('reset') { Enter your email address to receive a password reset link }
+                  @default { Sign in to access your projects and Today dashboard }
+                }
               </p>
             </div>
+
+            <!-- OAuth Provider Buttons (GitHub, Google, Microsoft) -->
+            @if (mode() !== 'reset') {
+              <div class="oauth-section font-mono">
+                <button
+                  type="button"
+                  class="btn btn-oauth btn-oauth-github"
+                  [disabled]="submitting() || !authService.isSupabaseConfigured"
+                  (click)="onOAuthSignIn('github')"
+                >
+                  <i class="fi fi-brands-github"></i>
+                  <span>Continue with GitHub</span>
+                </button>
+                <div class="oauth-row-split">
+                  <button
+                    type="button"
+                    class="btn btn-oauth"
+                    [disabled]="submitting() || !authService.isSupabaseConfigured"
+                    (click)="onOAuthSignIn('google')"
+                  >
+                    <i class="fi fi-brands-google"></i>
+                    <span>Google</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-oauth"
+                    [disabled]="submitting() || !authService.isSupabaseConfigured"
+                    (click)="onOAuthSignIn('azure')"
+                  >
+                    <i class="fi fi-brands-microsoft"></i>
+                    <span>Microsoft</span>
+                  </button>
+                </div>
+                <div class="oauth-divider"><span>OR WITH EMAIL</span></div>
+              </div>
+            }
 
             <!-- Error / Success Alerts -->
             @if (!authService.isSupabaseConfigured) {
@@ -135,8 +181,16 @@ import { formatAuthError } from '../../core/utils/auth-error.util';
                 </div>
               </div>
 
+              @if (mode() !== 'reset') {
               <div class="form-group">
-                <label class="form-label">PASSWORD</label>
+                <div class="label-row">
+                  <label class="form-label">PASSWORD</label>
+                  @if (mode() === 'login') {
+                    <button type="button" class="link-btn font-mono" (click)="setMode('reset')">
+                      Forgot password?
+                    </button>
+                  }
+                </div>
                 <div class="input-field-wrapper">
                   <i class="fi fi-rr-lock field-icon"></i>
                   <input
@@ -180,6 +234,7 @@ import { formatAuthError } from '../../core/utils/auth-error.util';
                   </div>
                 }
               </div>
+              }
 
               @if (mode() === 'signup') {
                 <div class="form-group">
@@ -203,10 +258,12 @@ import { formatAuthError } from '../../core/utils/auth-error.util';
               <button
                 type="submit"
                 class="btn btn-primary btn-submit font-mono"
-                [disabled]="submitting() || !email || !password || (mode() === 'signup' && (!confirmPassword || password !== confirmPassword || password.length < 6))"
+                [disabled]="submitting() || !email || (mode() !== 'reset' && !password) || (mode() === 'signup' && (!confirmPassword || password !== confirmPassword || password.length < 6))"
               >
                 @if (submitting()) {
                   <i class="fi fi-rr-spinner spinner-icon"></i> Processing...
+                } @else if (mode() === 'reset') {
+                  <i class="fi fi-rr-envelope"></i> Send Password Reset Link
                 } @else {
                   <i [class]="mode() === 'login' ? 'fi fi-rr-sign-in-alt' : 'fi fi-rr-user-add'"></i>
                   {{ mode() === 'login' ? 'Sign In & Enter Workspace' : 'Create Account & Enter' }}
@@ -218,6 +275,8 @@ import { formatAuthError } from '../../core/utils/auth-error.util';
             <div class="auth-switch-footer font-mono">
               @if (mode() === 'login') {
                 <span>Don't have an account? <a (click)="setMode('signup')">Create one now</a></span>
+              } @else if (mode() === 'reset') {
+                <span>Remembered your password? <a (click)="setMode('login')">Back to Sign In</a></span>
               } @else {
                 <span>Already have an account? <a (click)="setMode('login')">Sign in instead</a></span>
               }
@@ -239,6 +298,78 @@ import { formatAuthError } from '../../core/utils/auth-error.util';
       flex-direction: column;
       background-color: var(--bg-canvas);
       color: var(--text-main);
+    }
+
+    .oauth-section {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      margin-bottom: 1rem;
+    }
+
+    .oauth-row-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.55rem;
+    }
+
+    .btn-oauth {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.55rem 0.85rem;
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-subtle);
+      color: var(--text-main);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: var(--transition-fast);
+    }
+
+    .btn-oauth:hover:not(:disabled) {
+      border-color: var(--accent-cyan, #06b6d4);
+      background: var(--bg-surface);
+    }
+
+    .btn-oauth-github {
+      background: rgba(6, 182, 212, 0.1);
+      border-color: rgba(6, 182, 212, 0.35);
+    }
+
+    .oauth-divider {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin: 0.35rem 0 0.1rem;
+      font-size: 0.65rem;
+      color: var(--text-muted);
+    }
+
+    .oauth-divider::before,
+    .oauth-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border-subtle);
+    }
+
+    .label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 0.7rem;
+      color: var(--accent-cyan, #06b6d4);
+      cursor: pointer;
+      text-decoration: underline;
     }
 
     .auth-page-header {
@@ -552,7 +683,7 @@ export class AuthPageComponent implements OnDestroy {
   @Output() authenticated = new EventEmitter<void>();
   @Output() backToLanding = new EventEmitter<void>();
 
-  mode = signal<'login' | 'signup'>(this.initialMode);
+  mode = signal<'login' | 'signup' | 'reset'>(this.initialMode);
   email = '';
   password = '';
   confirmPassword = '';
@@ -612,10 +743,30 @@ export class AuthPageComponent implements OnDestroy {
     return 'Good';
   }
 
-  setMode(m: 'login' | 'signup') {
+  setMode(m: 'login' | 'signup' | 'reset') {
     this.mode.set(m);
     this.errorMessage.set('');
     this.successMessage.set('');
+  }
+
+  async onOAuthSignIn(provider: OAuthProvider) {
+    if (this.submitting()) return;
+    this.submitting.set(true);
+    this.errorMessage.set('');
+    this.successMessage.set('');
+    try {
+      const { error } = await this.authService.signInWithOAuth(provider);
+      if (error) {
+        this.errorMessage.set(formatAuthError(error));
+      } else {
+        const label = provider === 'azure' ? 'Microsoft' : provider === 'github' ? 'GitHub' : 'Google';
+        this.successMessage.set(`Redirecting to ${label} sign-in...`);
+      }
+    } catch (e: any) {
+      this.errorMessage.set(formatAuthError(e));
+    } finally {
+      this.submitting.set(false);
+    }
   }
 
   async onSendMagicLink() {
@@ -645,7 +796,28 @@ export class AuthPageComponent implements OnDestroy {
 
   async onSubmit() {
     if (this.submitting()) return;
-    if (!this.email || !this.password) return;
+    if (!this.email) return;
+
+    if (this.mode() === 'reset') {
+      this.submitting.set(true);
+      this.errorMessage.set('');
+      this.successMessage.set('');
+      try {
+        const { error } = await this.authService.requestPasswordReset(this.email);
+        if (error) {
+          this.errorMessage.set(formatAuthError(error));
+        } else {
+          this.successMessage.set('Password reset email sent! Check your inbox for the recovery link.');
+        }
+      } catch (e: any) {
+        this.errorMessage.set(formatAuthError(e));
+      } finally {
+        this.submitting.set(false);
+      }
+      return;
+    }
+
+    if (!this.password) return;
 
     if (this.mode() === 'signup') {
       if (this.password.length < 6) {

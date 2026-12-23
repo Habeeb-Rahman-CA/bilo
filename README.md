@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.0.12-06b6d4.svg?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/version-2.1.0-06b6d4.svg?style=flat-square" alt="Version">
   <img src="https://img.shields.io/badge/license-MIT-10b981.svg?style=flat-square" alt="License">
   <img src="https://img.shields.io/badge/offline-first%20PWA-8b5cf6.svg?style=flat-square" alt="Offline Ready">
   <img src="https://img.shields.io/badge/keyboard-driven-f59e0b.svg?style=flat-square" alt="Keyboard Driven">
@@ -33,7 +33,7 @@ Whether you are working online at your desk or completely offline on a flight, B
 ## Why You'll Love Bilo
 
 - **Sub-10ms UI Latency**: Zero spinners, instant keyboard-driven reactions, and a distraction-free craft paper aesthetic in dark and light modes.
-- **True Offline-First Resilience**: Work without internet interruptions. All changes save instantly to local storage and sync seamlessly with the cloud when your connection restores.
+- **Network-Only Cloud Sync & Realtime Collaboration**: Direct Supabase PostgreSQL persistence with live multi-user presence, `postgres_changes` sync, and one-click retryable error recovery.
 - **Keyboard-First Navigation**: Fly through your workspace with global hotkeys: press `⌘K` / `Ctrl+K` for the Command Palette, `1`–`6` to jump between views, and `N` to create a task.
 - **Installable PWA**: Install Bilo as a native desktop or mobile application with mobile gesture support, touch scheduling, and pull-to-refresh.
 - **Multi-Project Workspaces**: Seamlessly switch between side projects, client work, or team products using the top workspace switcher.
@@ -169,12 +169,27 @@ To enable real-time multi-device cloud synchronization, configure your Supabase 
 
 ## Technical Architecture & Developer Docs
 
-For developers, contributors, and technical deep-dives:
-- **[Architecture Specification](file:///home/habrmnc/habrmnc/bilo/ARCHITECTURE.md)**: Angular 21 SSR & Hydration with Event Replay, Signals state management, offline synchronization sequence diagrams, and testing pipelines.
-- **[API & Data Specification](file:///home/habrmnc/habrmnc/bilo/docs/API.md)**: Angular service signatures, signals reactive state models, task key algorithms (`getTaskKey`), and PostgreSQL Row-Level Security (RLS) schemas.
+For developers, contributors, and technical deep-dives, see the **Documentation Index** below.
 
 ---
 
 ## License
 
 Bilo is open-source software licensed under the [MIT License](LICENSE). Built with craft paper precision by the **Bilo** team.
+
+
+---
+
+## Documentation Index
+
+| Guide | Topics Covered |
+| :--- | :--- |
+| [ARCHITECTURE.md](./ARCHITECTURE.md) | System architecture diagram, Angular 21 Signals SPA, Network-Only sync & Realtime, Workflow & Automation engines, Error Monitoring |
+| [docs/DATABASE.md](./docs/DATABASE.md) | Entity-Relationship Diagram (ERD), complete Task Model reference, and SQL migrations inventory |
+| [docs/AUTH_AND_PERMISSIONS.md](./docs/AUTH_AND_PERMISSIONS.md) | Email/Password, Magic Link, GitHub/Google/Microsoft OAuth, TOTP MFA, Session Revocation, Account Deletion, and server-side RBAC matrix |
+| [docs/API.md](./docs/API.md) | Internal Angular services API + External REST API (`bilo-api`: Projects, Tasks, Comments) & Webhook payloads |
+| [docs/INTEGRATIONS.md](./docs/INTEGRATIONS.md) | GitHub/GitLab Branch & PR linking, CI/CD status, HMAC-SHA256 Webhooks, Jira/Linear/Trello/GitHub Issues portability |
+| [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) | GitHub Actions CI/CD pipeline, Supabase migrations & Edge Function deployment, OAuth & VAPID Web Push setup |
+| [CONTRIBUTING.md](./CONTRIBUTING.md) | Local development, coding conventions, testing (Vitest & Playwright), and PR checklist |
+| [docs/ACCESSIBILITY_AUDIT.md](./docs/ACCESSIBILITY_AUDIT.md) | Formal WCAG 2.1 AA audit, contrast verification, ARIA live regions, and Kanban keyboard movement |
+| [docs/UI_SYSTEM_AUDIT.md](./docs/UI_SYSTEM_AUDIT.md) | Duplicate code audit & unified reusable UI component kit (Dialog, Button, Tabs, Chip, Checkbox, Dropdown, Select) |

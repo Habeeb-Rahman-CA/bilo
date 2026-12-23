@@ -1,18 +1,18 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { App } from './app';
-import { WorkspaceService } from './core/services/workspace.service';
-import { UpdateService } from './core/services/update.service';
-import { TaskShareService } from './core/services/task-share.service';
-import { PushNotificationService } from './core/services/push-notification.service';
-import { ToastService } from './core/services/toast.service';
-import { ThemeService } from './core/services/theme.service';
-import { AuthService } from './core/services/auth.service';
-import { ProjectService } from './core/services/project.service';
-import { TaskService } from './core/services/task.service';
-import { SupabaseService } from './core/services/supabase.service';
-import { ProgressService } from './core/services/progress.service';
-import { registerOpenPopover } from './shared/components/select';
+import { WorkspaceService } from './core/services/ui/workspace.service';
+import { UpdateService } from './core/services/platform/update.service';
+import { TaskShareService } from './core/services/ui/task-share.service';
+import { PushNotificationService } from './core/services/platform/push-notification.service';
+import { ToastService } from './core/services/ui/toast.service';
+import { ThemeService } from './core/services/ui/theme.service';
+import { AuthService } from './core/services/auth/auth.service';
+import { ProjectService } from './core/services/project/project.service';
+import { TaskService } from './core/services/project/task.service';
+import { SupabaseService } from './core/services/auth/supabase.service';
+import { ProgressService } from './core/services/ui/progress.service';
+import { registerOpenPopover } from './shared/components/ui/select';
 
 vi.mock('@angular/core', async (importOriginal) => {
   const actual: any = await importOriginal();
