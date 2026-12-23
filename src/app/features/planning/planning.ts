@@ -23,6 +23,8 @@ import { TaskModalComponent } from '../../shared/components/task-modal';
 import { TaskDetailModalComponent } from '../../shared/components/task-detail-modal';
 
 type PlanningTab = 'goals' | 'roadmap' | 'milestones' | 'epics';
+type RoadmapViewMode = 'timeline' | 'quarters';
+type RoadmapItemFilter = 'all' | 'milestones' | 'epics';
 
 interface RoadmapMonth {
   label: string;
@@ -32,15 +34,32 @@ interface RoadmapMonth {
   endMs: number;
 }
 
-interface RoadmapBar {
-  milestone: ProjectMilestone;
-  goalTitle: string;
+interface RoadmapEntry {
+  id: string;
+  kind: 'milestone' | 'epic';
+  title: string;
+  subtitle: string;
+  owner: string;
+  status: string;
+  statusClass: string;
+  color: string;
+  startDate?: string;
+  targetDate?: string;
+  quarterLabel: string;
   leftPercent: number;
   widthPercent: number;
   progress: number;
   taskCount: number;
   completedCount: number;
   hasDates: boolean;
+  milestone?: ProjectMilestone;
+  epic?: Task;
+}
+
+interface RoadmapQuarterGroup {
+  quarter: string;
+  items: RoadmapEntry[];
+  avgProgress: number;
 }
 
 @Component({
@@ -217,38 +236,58 @@ interface RoadmapBar {
         </div>
       }
 
-      <!-- ==================== TAB 2: ROADMAP TIMELINE ==================== -->
+      <!-- ==================== TAB 2: ROADMAP (TIMELINE & QUARTERS) ==================== -->
       @if (activeTab() === 'roadmap') {
         <div class="planning-section">
           <div class="roadmap-panel paper-panel">
             <div class="roadmap-toolbar">
               <div class="roadmap-toolbar-left">
-                <h3 class="section-subtitle">6-Month Milestone Roadmap</h3>
-                <span class="text-muted">{{ roadmapRangeLabel() }}</span>
+                <h3 class="section-subtitle">Project Roadmap</h3>
+                <div class="roadmap-segmented">
+                  <button class="seg-btn" [class.active]="roadmapViewMode() === 'timeline'" (click)="roadmapViewMode.set('timeline')">
+                    <i class="fi fi-rr-chart-gantt"></i> Timeline
+                  </button>
+                  <button class="seg-btn" [class.active]="roadmapViewMode() === 'quarters'" (click)="roadmapViewMode.set('quarters')">
+                    <i class="fi fi-rr-calendar-lines"></i> Quarters
+                  </button>
+                </div>
+                <div class="roadmap-segmented">
+                  <button class="seg-btn" [class.active]="roadmapFilter() === 'all'" (click)="roadmapFilter.set('all')">All</button>
+                  <button class="seg-btn" [class.active]="roadmapFilter() === 'milestones'" (click)="roadmapFilter.set('milestones')">Milestones</button>
+                  <button class="seg-btn" [class.active]="roadmapFilter() === 'epics'" (click)="roadmapFilter.set('epics')">Epics</button>
+                </div>
               </div>
-              <div class="roadmap-toolbar-right">
-                <button class="btn btn-ghost btn-xs" (click)="shiftRoadmapMonths(-2)" title="Previous 2 months">
-                  <i class="fi fi-rr-angle-left"></i> Prev
-                </button>
-                <button class="btn btn-ghost btn-xs" (click)="resetRoadmapRange()">Today</button>
-                <button class="btn btn-ghost btn-xs" (click)="shiftRoadmapMonths(2)" title="Next 2 months">
-                  Next <i class="fi fi-rr-angle-right"></i>
-                </button>
-              </div>
+              @if (roadmapViewMode() === 'timeline') {
+                <div class="roadmap-toolbar-right">
+                  <span class="text-muted">{{ roadmapRangeLabel() }}</span>
+                  <button class="btn btn-ghost btn-xs" (click)="shiftRoadmapMonths(-2)" title="Previous 2 months">
+                    <i class="fi fi-rr-angle-left"></i> Prev
+                  </button>
+                  <button class="btn btn-ghost btn-xs" (click)="resetRoadmapRange()">Today</button>
+                  <button class="btn btn-ghost btn-xs" (click)="shiftRoadmapMonths(2)" title="Next 2 months">
+                    Next <i class="fi fi-rr-angle-right"></i>
+                  </button>
+                </div>
+              }
             </div>
 
-            @if (projectMilestones().length === 0) {
+            @if (filteredRoadmapEntries().length === 0) {
               <div class="empty-state-inline">
-                <p>Add milestones with start and target dates to visualize your project roadmap timeline.</p>
-                <button class="btn btn-primary btn-sm" (click)="openMilestoneModal()">
-                  <i class="fi fi-rr-plus"></i> Add Milestone
-                </button>
+                <p>Add milestones or epics with target dates to visualize your project roadmap.</p>
+                <div class="epics-toolbar-actions">
+                  <button class="btn btn-primary btn-sm" (click)="openMilestoneModal()">
+                    <i class="fi fi-rr-flag"></i> Add Milestone
+                  </button>
+                  <button class="btn btn-secondary btn-sm" (click)="openCreateTaskForMilestone('', 'epic')">
+                    <i class="fi fi-rr-rocket"></i> Add Epic
+                  </button>
+                </div>
               </div>
-            } @else {
+            } @else if (roadmapViewMode() === 'timeline') {
               <div class="roadmap-scroll">
                 <!-- Month Header Row -->
                 <div class="roadmap-grid-header">
-                  <div class="roadmap-label-col">MILESTONE / GOAL</div>
+                  <div class="roadmap-label-col">MILESTONE / EPIC &bull; STATUS &bull; OWNER &bull; TARGET</div>
                   <div class="roadmap-timeline-col">
                     @for (m of roadmapMonths(); track m.label) {
                       <div class="roadmap-month-cell">{{ m.label }}</div>
@@ -258,19 +297,24 @@ interface RoadmapBar {
 
                 <!-- Timeline Rows -->
                 <div class="roadmap-rows">
-                  @for (bar of roadmapBars(); track bar.milestone.id) {
+                  @for (item of filteredRoadmapEntries(); track item.id) {
                     <div class="roadmap-row">
-                      <div class="roadmap-label-col" (click)="openMilestoneModal(bar.milestone)">
+                      <div class="roadmap-label-col" (click)="openRoadmapEntry(item)">
                         <div class="roadmap-ms-name">
-                          <span class="color-dot-sm" [style.background]="bar.milestone.color"></span>
-                          <span>{{ bar.milestone.title }}</span>
+                          <span class="task-type-tag" [ngClass]="item.kind === 'epic' ? 'type-epic' : 'type-milestone'">
+                            {{ item.kind === 'epic' ? 'EPIC' : 'MS' }}
+                          </span>
+                          <span class="roadmap-item-title-text">{{ item.title }}</span>
+                          <span class="status-pill" [ngClass]="item.statusClass">{{ formatStatus(item.status) }}</span>
                         </div>
                         <div class="roadmap-ms-meta">
-                          <span>{{ bar.goalTitle }}</span>
-                          @if (bar.milestone.owner) {
-                            <span>&middot; {{ bar.milestone.owner }}</span>
+                          <span>{{ item.subtitle }}</span>
+                          @if (item.owner) {
+                            <span>&middot; <i class="fi fi-rr-user"></i> {{ item.owner }}</span>
                           }
-                          <span>&middot; {{ bar.completedCount }}/{{ bar.taskCount }} tasks</span>
+                          @if (item.targetDate) {
+                            <span>&middot; <i class="fi fi-rr-calendar"></i> {{ item.targetDate }}</span>
+                          }
                         </div>
                       </div>
 
@@ -287,27 +331,68 @@ interface RoadmapBar {
                           <div class="roadmap-today-line" [style.left.%]="todayMarkerPercent()" title="Today"></div>
                         }
 
-                        @if (bar.hasDates) {
+                        @if (item.hasDates) {
                           <div
                             class="roadmap-bar"
-                            [style.left.%]="bar.leftPercent"
-                            [style.width.%]="bar.widthPercent"
-                            [style.border-color]="bar.milestone.color"
-                            (click)="openMilestoneModal(bar.milestone)"
-                            [title]="bar.milestone.title + ' (' + (bar.milestone.start_date || '—') + ' → ' + (bar.milestone.target_date || '—') + ') • ' + bar.progress + '%'"
+                            [style.left.%]="item.leftPercent"
+                            [style.width.%]="item.widthPercent"
+                            [style.border-color]="item.color"
+                            (click)="openRoadmapEntry(item)"
+                            [title]="item.title + ' (' + (item.startDate || '—') + ' → ' + (item.targetDate || '—') + ') • ' + item.progress + '%'"
                           >
-                            <div class="roadmap-bar-fill" [style.width.%]="bar.progress" [style.background]="bar.milestone.color"></div>
-                            <span class="roadmap-bar-label">{{ bar.milestone.title }} ({{ bar.progress }}%)</span>
+                            <div class="roadmap-bar-fill" [style.width.%]="item.progress" [style.background]="item.color"></div>
+                            <span class="roadmap-bar-label">{{ item.title }} ({{ item.progress }}%)</span>
                           </div>
                         } @else {
-                          <div class="roadmap-unscheduled" (click)="openMilestoneModal(bar.milestone)">
-                            <span>No dates set — click to schedule on roadmap</span>
+                          <div class="roadmap-unscheduled" (click)="openRoadmapEntry(item)">
+                            <span>No target date set — click to schedule on roadmap</span>
                           </div>
                         }
                       </div>
                     </div>
                   }
                 </div>
+              </div>
+            } @else {
+              <!-- Quarter Summary View (e.g. 2026 Q4) -->
+              <div class="quarter-groups">
+                @for (group of roadmapQuarterGroups(); track group.quarter) {
+                  <div class="quarter-block">
+                    <div class="quarter-header">
+                      <span class="quarter-title">{{ group.quarter }}</span>
+                      <span class="badge-mono text-cyan">{{ group.items.length }} items &middot; {{ group.avgProgress }}% avg</span>
+                    </div>
+                    <div class="quarter-rows">
+                      @for (item of group.items; track item.id) {
+                        <div class="quarter-row" (click)="openRoadmapEntry(item)">
+                          <div class="quarter-row-left">
+                            <span class="task-type-tag" [ngClass]="item.kind === 'epic' ? 'type-epic' : 'type-milestone'">
+                              {{ item.kind === 'epic' ? 'EPIC' : 'MS' }}
+                            </span>
+                            <span class="quarter-row-title">{{ item.title }}</span>
+                            <span class="status-pill" [ngClass]="item.statusClass">{{ formatStatus(item.status) }}</span>
+                          </div>
+
+                          <div class="quarter-row-meta">
+                            @if (item.owner) {
+                              <span class="meta-chip"><i class="fi fi-rr-user"></i> {{ item.owner }}</span>
+                            }
+                            @if (item.targetDate) {
+                              <span class="meta-chip"><i class="fi fi-rr-calendar"></i> {{ item.targetDate }}</span>
+                            }
+                          </div>
+
+                          <div class="quarter-row-progress">
+                            <div class="quarter-progress-bar">
+                              <div class="quarter-progress-fill" [style.width.%]="item.progress" [style.background]="item.color"></div>
+                            </div>
+                            <span class="quarter-progress-pct">{{ item.progress }}%</span>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
               </div>
             }
           </div>
@@ -1027,9 +1112,156 @@ interface RoadmapBar {
 
     .roadmap-grid-header, .roadmap-row {
       display: grid;
-      grid-template-columns: 240px 1fr;
-      min-width: 720px;
+      grid-template-columns: 310px 1fr;
+      min-width: 780px;
       border-bottom: 1px solid var(--border-color);
+    }
+
+    .roadmap-segmented {
+      display: inline-flex;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .seg-btn {
+      padding: 4px 10px;
+      font-family: inherit;
+      font-size: 0.72rem;
+      font-weight: 600;
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .seg-btn.active {
+      background: var(--bg-active, rgba(6, 182, 212, 0.16));
+      color: var(--accent-cyan, #06b6d4);
+    }
+
+    .task-type-tag.type-milestone {
+      background: rgba(139, 92, 246, 0.18);
+      color: #8b5cf6;
+    }
+
+    .roadmap-item-title-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 150px;
+    }
+
+    .quarter-groups {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .quarter-block {
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .quarter-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--bg-secondary, rgba(148, 163, 184, 0.08));
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .quarter-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .quarter-rows {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .quarter-row {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 220px;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-bottom: 1px dashed var(--border-color);
+      cursor: pointer;
+      font-size: 0.78rem;
+    }
+
+    .quarter-row:last-child {
+      border-bottom: none;
+    }
+
+    .quarter-row:hover {
+      background: var(--bg-hover, rgba(148, 163, 184, 0.08));
+    }
+
+    .quarter-row-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .quarter-row-title {
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .quarter-row-meta {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      flex-wrap: wrap;
+    }
+
+    .quarter-row-progress {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .quarter-progress-bar {
+      flex: 1;
+      height: 10px;
+      border-radius: 4px;
+      background: var(--bg-tertiary, rgba(148, 163, 184, 0.2));
+      overflow: hidden;
+    }
+
+    .quarter-progress-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.25s ease;
+    }
+
+    .quarter-progress-pct {
+      width: 38px;
+      text-align: right;
+      font-weight: 700;
+      font-size: 0.76rem;
+    }
+
+    @media (max-width: 900px) {
+      .quarter-row {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
     }
 
     .roadmap-grid-header {
@@ -1251,6 +1483,8 @@ interface RoadmapBar {
 export class PlanningComponent {
   activeTab = signal<PlanningTab>('goals');
   roadmapOffsetMonths = signal<number>(0);
+  roadmapViewMode = signal<RoadmapViewMode>('timeline');
+  roadmapFilter = signal<RoadmapItemFilter>('all');
 
   // Modals
   goalModalOpen = signal<boolean>(false);
@@ -1364,53 +1598,135 @@ export class PlanningComponent {
     return ((nowMs - rangeStart) / (rangeEnd - rangeStart)) * 100;
   });
 
-  roadmapBars = computed<RoadmapBar[]>(() => {
+  private getQuarterLabel(dateStr?: string): string {
+    if (!dateStr) return 'Unscheduled';
+    const d = new Date(dateStr + 'T00:00:00');
+    if (isNaN(d.getTime())) return 'Unscheduled';
+    const q = Math.floor(d.getMonth() / 3) + 1;
+    return `${d.getFullYear()} Q${q}`;
+  }
+
+  private getStatusClass(status: string, completed = false): string {
+    const lower = (status || '').toLowerCase();
+    if (completed || lower === 'done' || lower === 'completed' || lower === 'achieved') return 'status-completed';
+    if (lower === 'active' || lower === 'in_progress' || lower === 'in progress') return 'status-active';
+    if (lower === 'delayed' || lower === 'at_risk') return 'status-delayed';
+    return 'status-planned';
+  }
+
+  roadmapEntries = computed<RoadmapEntry[]>(() => {
     const months = this.roadmapMonths();
     if (months.length === 0) return [];
     const rangeStart = months[0].startMs;
     const rangeEnd = months[months.length - 1].endMs;
     const totalSpan = Math.max(1, rangeEnd - rangeStart);
 
-    return this.projectMilestones().map(ms => {
-      const goal = this.planningService.getGoalById(ms.goal_id);
-      const progress = this.planningService.getMilestoneProgress(ms.id, this.projectTasks());
-
-      const startStr = ms.start_date || ms.target_date;
-      const endStr = ms.target_date || ms.start_date;
-
-      if (!startStr || !endStr) {
-        return {
-          milestone: ms,
-          goalTitle: goal ? goal.title : 'Standalone',
-          leftPercent: 0,
-          widthPercent: 0,
-          progress: progress.percent,
-          taskCount: progress.total,
-          completedCount: progress.completed,
-          hasDates: false
-        };
-      }
-
-      const rawStart = new Date(startStr + 'T00:00:00').getTime();
-      const rawEnd = new Date(endStr + 'T23:59:59').getTime();
+    const computeBarBounds = (startStr?: string, endStr?: string) => {
+      const s = startStr || endStr;
+      const e = endStr || startStr;
+      if (!s || !e) return { hasDates: false, leftPercent: 0, widthPercent: 0 };
+      const rawStart = new Date(s + 'T00:00:00').getTime();
+      const rawEnd = new Date(e + 'T23:59:59').getTime();
       const clampedStart = Math.max(rangeStart, Math.min(rangeEnd, rawStart));
       const clampedEnd = Math.max(clampedStart, Math.min(rangeEnd, rawEnd));
+      const left = Math.min(94, ((clampedStart - rangeStart) / totalSpan) * 100);
+      const width = Math.min(100 - left, Math.max(6, ((clampedEnd - clampedStart) / totalSpan) * 100));
+      return { hasDates: true, leftPercent: left, widthPercent: width };
+    };
 
-      const leftPercent = ((clampedStart - rangeStart) / totalSpan) * 100;
-      const widthPercent = Math.max(6, ((clampedEnd - clampedStart) / totalSpan) * 100);
-
+    const milestoneEntries: RoadmapEntry[] = this.projectMilestones().map(ms => {
+      const goal = this.planningService.getGoalById(ms.goal_id);
+      const progress = this.planningService.getMilestoneProgress(ms.id, this.projectTasks());
+      const bounds = computeBarBounds(ms.start_date, ms.target_date);
       return {
-        milestone: ms,
-        goalTitle: goal ? goal.title : 'Standalone',
-        leftPercent: Math.min(94, leftPercent),
-        widthPercent: Math.min(100 - Math.min(94, leftPercent), widthPercent),
+        id: 'ms-' + ms.id,
+        kind: 'milestone',
+        title: ms.title,
+        subtitle: goal ? goal.title : 'Standalone Milestone',
+        owner: ms.owner || '',
+        status: ms.status,
+        statusClass: this.getStatusClass(ms.status),
+        color: ms.color || '#8b5cf6',
+        startDate: ms.start_date,
+        targetDate: ms.target_date,
+        quarterLabel: this.getQuarterLabel(ms.target_date || ms.start_date),
+        ...bounds,
         progress: progress.percent,
         taskCount: progress.total,
         completedCount: progress.completed,
-        hasDates: true
+        milestone: ms
       };
     });
+
+    const epicEntries: RoadmapEntry[] = this.projectEpics().map(epic => {
+      const ms = this.planningService.getMilestoneById(epic.milestone_id);
+      const children = this.getChildTasks(epic.id);
+      const pct = this.getEpicProgressPercent(epic, children);
+      const doneChildren = children.filter(c => c.completed || c.status.toLowerCase() === 'done').length;
+      const targetDate = epic.due_date || ms?.target_date;
+      const startDate = ms?.start_date || (epic.created_at ? epic.created_at.slice(0, 10) : undefined);
+      const bounds = computeBarBounds(startDate, targetDate);
+      return {
+        id: 'epic-' + epic.id,
+        kind: 'epic',
+        title: epic.title,
+        subtitle: ms ? ms.title : 'Unlinked Epic',
+        owner: epic.assignee && epic.assignee !== 'Unassigned' ? epic.assignee : '',
+        status: epic.status,
+        statusClass: this.getStatusClass(epic.status, epic.completed),
+        color: '#f59e0b',
+        startDate,
+        targetDate,
+        quarterLabel: this.getQuarterLabel(targetDate),
+        ...bounds,
+        progress: pct,
+        taskCount: children.length,
+        completedCount: doneChildren,
+        epic
+      };
+    });
+
+    return [...milestoneEntries, ...epicEntries];
   });
+
+  filteredRoadmapEntries = computed<RoadmapEntry[]>(() => {
+    const filter = this.roadmapFilter();
+    const all = this.roadmapEntries();
+    if (filter === 'milestones') return all.filter(i => i.kind === 'milestone');
+    if (filter === 'epics') return all.filter(i => i.kind === 'epic');
+    return all;
+  });
+
+  roadmapQuarterGroups = computed<RoadmapQuarterGroup[]>(() => {
+    const map = new Map<string, RoadmapEntry[]>();
+    for (const item of this.filteredRoadmapEntries()) {
+      const list = map.get(item.quarterLabel) || [];
+      list.push(item);
+      map.set(item.quarterLabel, list);
+    }
+
+    const keys = Array.from(map.keys()).sort((a, b) => {
+      if (a === 'Unscheduled') return 1;
+      if (b === 'Unscheduled') return -1;
+      return a.localeCompare(b);
+    });
+
+    return keys.map(quarter => {
+      const items = map.get(quarter) || [];
+      const avgProgress = items.length > 0
+        ? Math.round(items.reduce((sum, i) => sum + i.progress, 0) / items.length)
+        : 0;
+      return { quarter, items, avgProgress };
+    });
+  });
+
+  openRoadmapEntry(entry: RoadmapEntry) {
+    if (entry.kind === 'milestone' && entry.milestone) {
+      this.openMilestoneModal(entry.milestone);
+    } else if (entry.kind === 'epic' && entry.epic) {
+      this.selectedTask.set(entry.epic);
+    }
+  }
 
   constructor(
     public planningService: PlanningService,
