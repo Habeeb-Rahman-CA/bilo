@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { TaskService } from '../../core/services/task.service';
 import { ProjectService } from '../../core/services/project.service';
 import { WorkflowService } from '../../core/services/workflow.service';
+import { PlanningService } from '../../core/services/planning.service';
 import { TaskShareService } from '../../core/services/task-share.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ProgressService } from '../../core/services/progress.service';
@@ -664,6 +665,18 @@ import { LazyImageDirective } from '../directives/lazy-image.directive';
                     [value]="task.parent_id || ''"
                     (valueChange)="updateParentTask($event)"
                     placeholder="Select parent task..."
+                  ></app-select>
+                </div>
+              }
+
+              @if (milestoneOptions.length > 1) {
+                <div class="meta-group">
+                  <label class="meta-label">Milestone</label>
+                  <app-select
+                    [options]="milestoneOptions"
+                    [value]="task.milestone_id || ''"
+                    (valueChange)="updateMilestone($event)"
+                    placeholder="Select milestone..."
                   ></app-select>
                 </div>
               }
@@ -2114,6 +2127,27 @@ export class TaskDetailModalComponent implements OnInit, OnDestroy {
     this.selectTask.emit(targetTask);
   }
 
+  get milestoneOptions(): SelectOption[] {
+    if (!this.task || !this.planningService) return [];
+    const milestones = this.planningService.getMilestonesForProject(this.task.project_id);
+    const options: SelectOption[] = [
+      { value: '', label: 'None (Unscheduled)', icon: 'fi fi-rr-cross-small' }
+    ];
+    milestones.forEach(m => {
+      options.push({
+        value: m.id,
+        label: m.title,
+        icon: 'fi fi-rr-flag text-cyan'
+      });
+    });
+    return options;
+  }
+
+  async updateMilestone(newMilestoneId: string) {
+    const milestoneValue = newMilestoneId || undefined;
+    await this.safeUpdateTask({ milestone_id: milestoneValue });
+  }
+
   async updateParentTask(newParentId: string) {
     const parentIdValue = newParentId || undefined;
     await this.safeUpdateTask({ parent_id: parentIdValue });
@@ -2243,7 +2277,8 @@ export class TaskDetailModalComponent implements OnInit, OnDestroy {
     public taskShareService: TaskShareService,
     public authService: AuthService,
     public progressService: ProgressService,
-    private elementRef: ElementRef
+    private elementRef: ElementRef,
+    public planningService?: PlanningService
   ) { }
 
   get hasUnsavedTitleChanges(): boolean {

@@ -403,6 +403,7 @@ export class TaskService {
       is_next: taskData.is_next || false,
       completed: initialStatus.toLowerCase() === 'done' || initialStatus.toLowerCase() === 'completed',
       parent_id: taskData.parent_id || undefined,
+      milestone_id: taskData.milestone_id || undefined,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
@@ -426,7 +427,8 @@ export class TaskService {
       assignee: newTask.assignee,
       due_date: newTask.due_date && newTask.due_date.trim() !== '' ? newTask.due_date : null,
       completed: newTask.completed,
-      parent_id: newTask.parent_id || null
+      parent_id: newTask.parent_id || null,
+      milestone_id: newTask.milestone_id && isValidUuid(newTask.milestone_id) ? newTask.milestone_id : null
     };
     // Only include project_id when it is a valid UUID — never send null which
     // violates the NOT NULL DB constraint and causes a 23502 error on upsert.
@@ -620,6 +622,9 @@ export class TaskService {
       }
       if ('parent_id' in payloadFields && (!payloadFields.parent_id || !isValidUuid(payloadFields.parent_id))) {
         (payloadFields as any).parent_id = null;
+      }
+      if ('milestone_id' in payloadFields && (!payloadFields.milestone_id || !isValidUuid(payloadFields.milestone_id))) {
+        (payloadFields as any).milestone_id = null;
       }
       await this.persistUpdateTask(id, payloadFields);
     }
@@ -1446,7 +1451,7 @@ export class TaskService {
       let { error } = await sb.from('tasks').upsert([cleanPayload]);
 
       if (error && error.code === 'PGRST204') {
-        const optionalCols = ['reporter', 'severity', 'reproducibility', 'is_app_report', 'report_category', 'attachments'];
+        const optionalCols = ['reporter', 'severity', 'reproducibility', 'is_app_report', 'report_category', 'attachments', 'milestone_id'];
         for (const col of optionalCols) delete cleanPayload[col];
         this.stripMissingColumn(cleanPayload, error);
         let retry = await sb.from('tasks').upsert([cleanPayload]);
@@ -1495,6 +1500,7 @@ export class TaskService {
         delete cleanUpdates.is_app_report;
         delete cleanUpdates.report_category;
         delete cleanUpdates.attachments;
+        delete cleanUpdates.milestone_id;
         this.stripMissingColumn(cleanUpdates, error);
         let retry = await sb.from('tasks').update(cleanUpdates).eq('id', id);
         let retryCount = 0;

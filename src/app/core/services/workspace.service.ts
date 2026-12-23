@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { ThemeService } from './theme.service';
 
-export type WorkspaceSection = '01 TODAY' | '02 BACKLOG' | '03 TASKS' | '04 CALENDAR' | '05 ARCHIVE' | '06 SETTINGS';
+export type WorkspaceSection = '01 TODAY' | '02 BACKLOG' | '03 TASKS' | '04 CALENDAR' | '05 ARCHIVE' | '06 SETTINGS' | '07 PLANNING';
 
 export interface WorkspaceItem {
   id: WorkspaceSection;
@@ -26,7 +26,9 @@ const WORKSPACE_HASH_MAP: Record<string, WorkspaceSection> = {
   'board': '03 TASKS',
   'calendar': '04 CALENDAR',
   'archive': '05 ARCHIVE',
-  'settings': '06 SETTINGS'
+  'settings': '06 SETTINGS',
+  'planning': '07 PLANNING',
+  'roadmap': '07 PLANNING'
 };
 
 const WORKSPACE_SECTION_TO_HASH: Record<WorkspaceSection, string> = {
@@ -35,7 +37,8 @@ const WORKSPACE_SECTION_TO_HASH: Record<WorkspaceSection, string> = {
   '03 TASKS': 'tasks',
   '04 CALENDAR': 'calendar',
   '05 ARCHIVE': 'archive',
-  '06 SETTINGS': 'settings'
+  '06 SETTINGS': 'settings',
+  '07 PLANNING': 'planning'
 };
 
 @Injectable({
@@ -51,6 +54,7 @@ export class WorkspaceService {
 
   readonly workspaces: WorkspaceItem[] = [
     { id: '01 TODAY', key: '1', name: 'DASHBOARD', code: '01', icon: 'fi fi-rr-dashboard', desc: 'Workspace dashboard & metrics' },
+    { id: '07 PLANNING', key: '7', name: 'PLANNING', code: '07', icon: 'fi fi-rr-bullseye', desc: 'Project goals, roadmap, milestones & epics' },
     { id: '02 BACKLOG', key: '2', name: 'BACKLOG', code: '02', icon: 'fi fi-rr-list-check', desc: 'Workspace task backlog' },
     { id: '03 TASKS', key: '3', name: 'BOARD', code: '03', icon: 'fi fi-rr-layout-fluid', desc: 'Kanban workflow board' },
     { id: '04 CALENDAR', key: '4', name: 'CALENDAR', code: '04', icon: 'fi fi-rr-calendar', desc: 'Workspace month calendar' },

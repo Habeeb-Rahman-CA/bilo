@@ -8,6 +8,7 @@ import { BacklogComponent } from './features/backlog/backlog';
 import { CalendarComponent } from './features/calendar/calendar';
 import { ArchiveComponent } from './features/archive/archive';
 import { SettingsComponent } from './features/settings/settings';
+import { PlanningComponent } from './features/planning/planning';
 import { CommandPaletteComponent } from './shared/components/command-palette';
 import { ShortcutsModalComponent } from './shared/components/shortcuts-modal';
 import { TaskModalComponent } from './shared/components/task-modal';
@@ -58,6 +59,7 @@ import { ProgressOverlayComponent } from './shared/components/progress-overlay';
     CalendarComponent,
     ArchiveComponent,
     SettingsComponent,
+    PlanningComponent,
     CommandPaletteComponent,
     ShortcutsModalComponent,
     TaskModalComponent,
@@ -72,7 +74,7 @@ import { ProgressOverlayComponent } from './shared/components/progress-overlay';
   styleUrl: './app.css'
 })
 export class App implements OnInit {
-  readonly appVersion = 'v1.3.0';
+  readonly appVersion = 'v2.0.0';
   sidebarCollapsed = signal<boolean>(false);
   mobileMenuOpen = signal<boolean>(false);
   editingSharedTask = signal<Task | null>(null);
@@ -110,7 +112,7 @@ export class App implements OnInit {
 
   isMoreWorkspaceActive = computed(() => {
     const ws = this.workspaceService.activeWorkspace();
-    return ws === '04 CALENDAR' || ws === '05 ARCHIVE' || ws === '06 SETTINGS';
+    return ws === '04 CALENDAR' || ws === '05 ARCHIVE' || ws === '06 SETTINGS' || ws === '07 PLANNING';
   });
 
   // Incoming Invite Link State

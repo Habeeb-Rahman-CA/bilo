@@ -3,6 +3,7 @@ import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
 import { TaskService } from './task.service';
 import { WorkflowService } from './workflow.service';
+import { PlanningService } from './planning.service';
 import { Project, ProjectActivity, Task, ProjectMember, ProjectRole } from '../models/project.model';
 import { compressImageFile, MAX_ATTACHMENT_FILE_SIZE_BYTES } from '../utils/image-compressor.util';
 import { createSecureInviteToken, verifySecureInviteToken } from '../utils/invite-token.util';
@@ -550,6 +551,14 @@ export class ProjectService {
       workflowService.deleteWorkflowsForProject(id);
     } catch (e) {
       console.warn('Could not cascade delete workflows for project:', e);
+    }
+
+    // 2b) Cascade delete planning goals & milestones from PlanningService
+    try {
+      const planningService = this.injector.get(PlanningService);
+      planningService?.deletePlanningForProject?.(id);
+    } catch (e) {
+      console.warn('Could not cascade delete planning data for project:', e);
     }
 
     // 3) Filter out project and its activities from ProjectService state

@@ -4,6 +4,7 @@ import { SupabaseService } from './supabase.service';
 import { ProjectService } from './project.service';
 import { TaskService } from './task.service';
 import { WorkflowService } from './workflow.service';
+import { PlanningService } from './planning.service';
 import { PushNotificationService } from './push-notification.service';
 import { UserProfile } from '../models/user-profile.model';
 import { globalAuthRateLimiter } from '../utils/rate-limiter.util';
@@ -371,10 +372,12 @@ export class AuthService implements OnDestroy {
       const projectService = this.injector.get(ProjectService);
       const taskService = this.injector.get(TaskService);
       const workflowService = this.injector.get(WorkflowService);
+      const planningService = this.injector.get(PlanningService);
       const pushNotificationService = this.injector.get(PushNotificationService);
       projectService.resetState();
       taskService.resetState();
       workflowService.resetState();
+      planningService?.resetState?.();
       pushNotificationService.resetState();
     } catch (e) {
       console.warn('[AuthService] Error resetting state:', e);
@@ -405,6 +408,8 @@ export class AuthService implements OnDestroy {
           sb.from('task_comments').delete().eq('user_id', uid),
           sb.from('task_status_history').delete().eq('user_id', uid),
           sb.from('project_activities').delete().eq('user_id', uid),
+          sb.from('project_milestones').delete().eq('user_id', uid),
+          sb.from('project_goals').delete().eq('user_id', uid),
           sb.from('workflows').delete().eq('user_id', uid),
           sb.from('projects').delete().eq('user_id', uid)
         ]);
@@ -415,6 +420,7 @@ export class AuthService implements OnDestroy {
 
     localStorage.removeItem(`bilo_projects_data_${uid}`);
     localStorage.removeItem(`bilo_tasks_data_${uid}`);
+    localStorage.removeItem(`bilo_planning_data_${uid}`);
     localStorage.removeItem(`bilo_workflows_by_project_${uid}`);
     localStorage.removeItem(`bilo_sync_queue_${uid}`);
     localStorage.removeItem(`bilo_dlq_${uid}`);
@@ -429,17 +435,20 @@ export class AuthService implements OnDestroy {
       const projectService = this.injector.get(ProjectService);
       const taskService = this.injector.get(TaskService);
       const workflowService = this.injector.get(WorkflowService);
+      const planningService = this.injector.get(PlanningService);
       const pushNotificationService = this.injector.get(PushNotificationService);
 
       pushNotificationService.loadHistoryFromStorage(this.user()?.id);
       projectService.loadFromStorage();
       taskService.loadFromStorage();
       workflowService.loadFromStorage();
+      planningService?.loadFromStorage?.();
 
       await Promise.all([
         projectService.loadFromSupabase(),
         taskService.loadTasksFromSupabase(),
-        workflowService.loadAllWorkflows()
+        workflowService.loadAllWorkflows(),
+        planningService?.loadFromSupabase?.()
       ]);
     } catch (e) {
       console.warn('[AuthService] Error reloading services data:', e);

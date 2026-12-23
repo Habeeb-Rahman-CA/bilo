@@ -11,6 +11,38 @@ export interface ParsedTaskAttachment {
 }
 
 export type ProjectRole = 'owner' | 'admin' | 'member' | 'viewer';
+export type GoalStatus = 'planned' | 'in_progress' | 'achieved' | 'at_risk' | 'cancelled';
+export type MilestoneStatus = 'planned' | 'active' | 'completed' | 'delayed';
+
+export interface ProjectGoal {
+  id: string;
+  project_id: string;
+  user_id?: string;
+  title: string;
+  description?: string;
+  status: GoalStatus;
+  color: string;
+  target_date?: string;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectMilestone {
+  id: string;
+  project_id: string;
+  goal_id?: string;
+  user_id?: string;
+  title: string;
+  description?: string;
+  status: MilestoneStatus;
+  color: string;
+  start_date?: string;
+  target_date?: string;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
 
 export interface UserProfile {
   id: string;
@@ -92,6 +124,7 @@ export interface Task {
   estimated_hours?: number;
   logged_hours?: number;
   parent_id?: string;
+  milestone_id?: string;
   created_at: string;
   updated_at: string;
 }

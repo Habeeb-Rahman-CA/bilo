@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { TaskService } from '../../core/services/task.service';
 import { ProjectService } from '../../core/services/project.service';
 import { WorkflowService } from '../../core/services/workflow.service';
+import { PlanningService } from '../../core/services/planning.service';
 import { TaskShareService } from '../../core/services/task-share.service';
 import { Task, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, Workflow } from '../../core/models/project.model';
 import { DatePickerComponent } from './date-picker';
@@ -85,6 +86,13 @@ import { getTaskKey } from '../../core/utils/task-key.util';
               <div class="form-group">
                 <label class="form-label">PARENT TASK</label>
                 <app-select [options]="parentOptions" [(value)]="parentId" placeholder="Select parent task..."></app-select>
+              </div>
+            }
+
+            @if (milestoneOptions.length > 1) {
+              <div class="form-group">
+                <label class="form-label">MILESTONE</label>
+                <app-select [options]="milestoneOptions" [(value)]="milestoneId" placeholder="Select milestone..."></app-select>
               </div>
             }
 
@@ -588,6 +596,8 @@ import { getTaskKey } from '../../core/utils/task-key.util';
 export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
   @Input() taskToEdit: Task | null = null;
   @Input() defaultProjectId: string = '';
+  @Input() defaultMilestoneId: string = '';
+  @Input() defaultType?: TaskType;
   @Input() defaultStatus: string = '';
   @Input() defaultDueDate: string = '';
   @Output() close = new EventEmitter<Task | undefined>();
@@ -600,6 +610,7 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
   projectId = '';
   type: TaskType = 'task';
   parentId = '';
+  milestoneId = '';
   status: string = '';
   priority: TaskPriority = 'medium';
   severity: TaskSeverity | '' = '';
@@ -659,6 +670,22 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
 
   getTaskKeyStr(t: Task): string {
     return getTaskKey(t, this.projectService.projects(), this.taskService.tasks());
+  }
+
+  get milestoneOptions(): SelectOption[] {
+    if (!this.planningService) return [];
+    const milestones = this.planningService.getMilestonesForProject(this.projectId);
+    const options: SelectOption[] = [
+      { value: '', label: 'None (Unscheduled)', icon: 'fi fi-rr-cross-small' }
+    ];
+    milestones.forEach(m => {
+      options.push({
+        value: m.id,
+        label: m.title,
+        icon: 'fi fi-rr-flag text-cyan'
+      });
+    });
+    return options;
   }
 
   get parentOptions(): SelectOption[] {
@@ -757,7 +784,8 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
     public projectService: ProjectService,
     public workflowService: WorkflowService,
     private taskShareService: TaskShareService,
-    private elementRef: ElementRef
+    private elementRef: ElementRef,
+    private planningService?: PlanningService
   ) { }
 
   @HostListener('window:keydown', ['$event'])
@@ -812,6 +840,7 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
       this.projectId = this.taskToEdit.project_id || this.projectService.activeProject()?.id || (this.projectService.projects()[0]?.id || '');
       this.type = this.taskToEdit.type || 'task';
       this.parentId = this.taskToEdit.parent_id || '';
+      this.milestoneId = this.taskToEdit.milestone_id || '';
       this.status = this.taskToEdit.status || '';
       this.priority = this.taskToEdit.priority || 'medium';
       this.severity = this.taskToEdit.severity || '';
@@ -833,6 +862,12 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
       }
       this.severity = '';
       this.reproducibility = '';
+      if (this.defaultMilestoneId) {
+        this.milestoneId = this.defaultMilestoneId;
+      }
+      if (this.defaultType) {
+        this.type = this.defaultType;
+      }
       this.parentId = '';
       if (this.defaultStatus) this.status = this.defaultStatus;
       if (this.defaultDueDate) this.dueDate = this.defaultDueDate;
@@ -1026,7 +1061,8 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
           due_date: this.dueDate,
           labels: parsedLabels,
           attachments: this.attachments(),
-          parent_id: this.parentId || undefined
+          parent_id: this.parentId || undefined,
+          milestone_id: this.milestoneId || undefined
         },
         this.initialUpdatedAt
       );
@@ -1051,7 +1087,8 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
         due_date: this.dueDate,
         labels: parsedLabels,
         attachments: this.attachments(),
-        parent_id: this.parentId || undefined
+        parent_id: this.parentId || undefined,
+        milestone_id: this.milestoneId || undefined
       });
       resTask = created;
       if (created) {

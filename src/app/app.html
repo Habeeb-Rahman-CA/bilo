@@ -357,6 +357,9 @@
         @case ('06 SETTINGS') {
         <app-settings />
         }
+        @case ('07 PLANNING') {
+        <app-planning />
+        }
         @default {
         <app-today />
         }
@@ -410,6 +413,14 @@
             </button>
           </div>
           <div class="mobile-more-actions">
+            <button type="button" class="mobile-more-item" [class.active]="workspaceService.activeWorkspace() === '07 PLANNING'"
+              (click)="selectWorkspace('07 PLANNING')">
+              <i class="fi fi-rr-bullseye text-cyan"></i>
+              <div class="mobile-more-item-info">
+                <span class="mobile-more-title">Planning</span>
+                <span class="mobile-more-desc">Goals, roadmap &amp; milestones</span>
+              </div>
+            </button>
             <button type="button" class="mobile-more-item" [class.active]="workspaceService.activeWorkspace() === '04 CALENDAR'"
               (click)="selectWorkspace('04 CALENDAR')">
               <i class="fi fi-rr-calendar text-cyan"></i>
