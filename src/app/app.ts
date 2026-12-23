@@ -1,7 +1,6 @@
 import { Component, signal, computed, ElementRef, ViewChild, HostListener, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { WorkspaceService, WorkspaceSection } from './core/services/workspace.service';
-import { SyncService } from './core/services/sync.service';
 import { UpdateService } from './core/services/update.service';
 import { TodayComponent } from './features/today/today';
 import { TasksComponent } from './features/tasks/tasks';
@@ -35,6 +34,7 @@ import { LandingPageComponent } from './features/landing/landing-page';
 import { TaskService } from './core/services/task.service';
 import { Task, ProjectRole, Project } from './core/models/project.model';
 import { verifySecureInviteToken, VerifiedInvitePayload } from './core/utils/invite-token.util';
+import { isValidUuid } from './core/utils/uuid.util';
 import { registerOpenPopover, unregisterOpenPopover, ClosablePopover } from './shared/components/select';
 
 import { MaintenanceComponent } from './features/maintenance/maintenance';
@@ -72,7 +72,7 @@ import { ProgressOverlayComponent } from './shared/components/progress-overlay';
   styleUrl: './app.css'
 })
 export class App implements OnInit {
-  readonly appVersion = 'v1.2.0';
+  readonly appVersion = 'v1.3.0';
   sidebarCollapsed = signal<boolean>(false);
   mobileMenuOpen = signal<boolean>(false);
   editingSharedTask = signal<Task | null>(null);
@@ -135,7 +135,6 @@ export class App implements OnInit {
 
   constructor(
     public workspaceService: WorkspaceService,
-    public syncService: SyncService,
     public updateService: UpdateService,
     public taskShareService: TaskShareService,
     public pushService: PushNotificationService,
@@ -220,7 +219,6 @@ export class App implements OnInit {
       await Promise.all([
         this.projectService?.loadFromSupabase?.(),
         this.taskService?.loadTasksFromSupabase?.(),
-        this.syncService?.retryConnection?.(),
         minDelay
       ]);
     } catch (err) {
@@ -252,8 +250,9 @@ export class App implements OnInit {
     this.retryingConnection.set(true);
     this.isRefreshingData.set(true);
     try {
-      const restored = await this.syncService.retryConnection();
-      if (restored) {
+      const healthy = await this.supabaseService.checkConnectionHealth();
+      this.supabaseService.isOnline.set(healthy);
+      if (healthy) {
         await this.taskService.loadTasksFromSupabase();
         await this.projectService.loadFromSupabase();
       }
@@ -286,7 +285,7 @@ export class App implements OnInit {
         this.incomingInviteToken.set(token);
       } else if (rawInvite) {
         // Fallback for valid legacy UUID links
-        if (this.syncService.isValidUuid(rawInvite)) {
+        if (isValidUuid(rawInvite)) {
           verifiedPayload = {
             projectId: rawInvite,
             role: rawRole,

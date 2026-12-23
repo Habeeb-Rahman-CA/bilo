@@ -5,12 +5,13 @@ import { signal } from '@angular/core';
 describe('ProjectService Workspace Naming', () => {
   let projectService: ProjectService;
   let mockSupabaseService: any;
-  let mockSyncService: any;
   let mockAuthService: any;
 
   beforeEach(() => {
     localStorage.clear();
     mockSupabaseService = {
+      isConfigured: false,
+      isOnline: () => false,
       supabase: {
         from: () => ({
           select: () => ({
@@ -20,12 +21,6 @@ describe('ProjectService Workspace Naming', () => {
           })
         })
       }
-    };
-
-    mockSyncService = {
-      isOnline: () => false,
-      onConnectionRestored: (cb: any) => {},
-      enqueue: () => {}
     };
 
     mockAuthService = {
@@ -58,7 +53,6 @@ describe('ProjectService Workspace Naming', () => {
 
     projectService = new ProjectService(
       mockSupabaseService as any,
-      mockSyncService as any,
       mockAuthService as any,
       mockInjector as any
     );
@@ -129,7 +123,7 @@ describe('ProjectService Workspace Naming', () => {
   });
 
   it('should prevent adding duplicate project members in addProjectMember and joinProjectViaInvite', async () => {
-    mockSyncService.isOnline = () => true;
+    mockSupabaseService.isOnline = () => true;
     let upsertCount = 0;
     mockSupabaseService.supabase.from = () => ({
       select: () => ({
@@ -150,7 +144,7 @@ describe('ProjectService Workspace Naming', () => {
   });
 
   it('should return fallback member options and log error feedback when Supabase fails', async () => {
-    mockSyncService.isOnline = () => true;
+    mockSupabaseService.isOnline = () => true;
     mockSupabaseService.supabase.from = () => ({
       select: () => ({
         eq: () => Promise.resolve({
@@ -221,7 +215,7 @@ describe('ProjectService Workspace Naming', () => {
   });
 
   it('should return clear feedback when adding invalid email format or unregistered user', async () => {
-    mockSyncService.isOnline = () => true;
+    mockSupabaseService.isOnline = () => true;
     mockSupabaseService.isConfigured = true;
     mockSupabaseService.supabase.from = () => ({
       select: () => ({

@@ -1,6 +1,5 @@
 import { Injectable, signal, Injector } from '@angular/core';
 import { SupabaseService } from './supabase.service';
-import { SyncService } from './sync.service';
 import { ProjectService } from './project.service';
 import { PushNotificationService } from './push-notification.service';
 import { AuthService } from './auth.service';
@@ -8,6 +7,7 @@ import { WorkflowService } from './workflow.service';
 import { Task, TaskComment, TaskStatusHistory, Workflow, PaginatedCommentsResult, TaskType } from '../models/project.model';
 import { sanitizeLabels } from '../utils/label.util';
 import { validateAndSanitizeTask } from '../utils/data-validator.util';
+import { isValidUuid } from '../utils/uuid.util';
 
 import { ProgressService } from './progress.service';
 
@@ -54,7 +54,6 @@ export class TaskService {
 
   constructor(
     private supabaseService: SupabaseService,
-    private syncService: SyncService,
     private projectService: ProjectService,
     private pushNotificationService: PushNotificationService,
     private authService: AuthService,
@@ -63,11 +62,6 @@ export class TaskService {
   ) {
     this.loadFromStorage();
     this.loadTasksFromSupabase();
-
-    this.syncService.onConnectionRestored(() => {
-      console.log('[TaskService] Connection restored. Reloading remote tasks...');
-      this.loadTasksFromSupabase();
-    });
 
     if (typeof window !== 'undefined') {
       window.addEventListener('beforeunload', () => {
@@ -246,7 +240,7 @@ export class TaskService {
   }
 
   async loadTasksFromSupabase() {
-    if (!this.syncService.isOnline() || !this.supabaseService.isConfigured) return;
+    if (!this.supabaseService.isOnline() || !this.supabaseService.isConfigured) return;
 
     const currentUser = this.authService.user();
     if (!currentUser) {
@@ -267,38 +261,13 @@ export class TaskService {
       if (!error && data) {
         const remoteTasks = data as Task[];
         const localTasks = this.tasks();
-        const pendingQueue = this.syncService.pendingSyncQueue();
-
-        const pendingDeleteTaskIds = new Set(
-          pendingQueue
-            .filter(op => op.type === 'DELETE_TASK')
-            .map(op => op.payload.id || op.payload.task_id)
-            .filter(Boolean)
-        );
-
-        const pendingCreateTaskIds = new Set(
-          pendingQueue
-            .filter(op => op.type === 'CREATE_TASK')
-            .map(op => op.payload.id || op.payload.task_id)
-            .filter(Boolean)
-        );
 
         const remoteTaskMap = new Map<string, Task>();
-        remoteTasks.forEach(rt => {
-          if (!pendingDeleteTaskIds.has(rt.id)) {
-            remoteTaskMap.set(rt.id, rt);
-          }
-        });
-
-        const mergedMap = new Map<string, Task>(remoteTaskMap);
+        remoteTasks.forEach(rt => remoteTaskMap.set(rt.id, rt));
 
         localTasks.forEach(lt => {
-          if (pendingDeleteTaskIds.has(lt.id)) {
-            return;
-          }
-
-          if (mergedMap.has(lt.id)) {
-            const rt = mergedMap.get(lt.id)!;
+          if (remoteTaskMap.has(lt.id)) {
+            const rt = remoteTaskMap.get(lt.id)!;
             const ltTime = lt.updated_at ? new Date(lt.updated_at).getTime() : 0;
             const rtTime = rt.updated_at ? new Date(rt.updated_at).getTime() : 0;
 
@@ -308,24 +277,15 @@ export class TaskService {
                 `Concurrent Edit Conflict: Task "${lt.title}" was updated to "${rt.status}" by another user. Board refreshed.`
               );
             }
-
-            if (ltTime > rtTime) {
-              mergedMap.set(lt.id, lt);
-            }
-          } else if (pendingCreateTaskIds.has(lt.id)) {
-            // Task was created locally offline and is waiting to be synced to server
-            mergedMap.set(lt.id, lt);
           }
-          // Note: If lt is NOT in remoteTasks and NOT in pendingCreateTaskIds,
-          // it was deleted on the server or synced and deleted elsewhere, so it is omitted to prevent zombie tasks.
         });
 
-        const finalTasksList = Array.from(mergedMap.values());
+        const finalTasksList = Array.from(remoteTaskMap.values());
         const { normalized } = this.normalizeTaskStatuses(finalTasksList);
         this.tasks.set(normalized);
         this.saveToStorage();
       } else if (error) {
-        console.warn('[TaskService] Could not fetch tasks from Supabase, keeping cached tasks:', error.message);
+        console.warn('[TaskService] Could not fetch tasks from Supabase:', error.message);
       }
     } catch (e) {
       console.warn('Could not load tasks from Supabase', e);
@@ -362,11 +322,11 @@ export class TaskService {
         }
       }
 
-      if (this.syncService.isValidUuid(workflowId)) {
+      if (isValidUuid(workflowId)) {
         return workflowId;
       }
     } catch (e) {
-      if (this.syncService.isValidUuid(workflowId)) {
+      if (isValidUuid(workflowId)) {
         return workflowId;
       }
     }
@@ -379,7 +339,7 @@ export class TaskService {
     const newId = crypto.randomUUID();
 
     let finalProjectId = taskData.project_id || '';
-    if (!finalProjectId || finalProjectId === 'ALL' || !this.syncService.isValidUuid(finalProjectId)) {
+    if (!finalProjectId || finalProjectId === 'ALL' || !isValidUuid(finalProjectId)) {
       const activeProj = this.projectService.activeProject() || this.projectService.projects()[0];
       if (activeProj) {
         finalProjectId = activeProj.id;
@@ -470,13 +430,13 @@ export class TaskService {
     };
     // Only include project_id when it is a valid UUID — never send null which
     // violates the NOT NULL DB constraint and causes a 23502 error on upsert.
-    if (this.syncService.isValidUuid(newTask.project_id)) {
+    if (isValidUuid(newTask.project_id)) {
       payload.project_id = newTask.project_id;
     }
     if (currentUser?.id) {
       payload.user_id = currentUser.id;
     }
-    this.syncService.enqueue('CREATE_TASK', payload);
+    await this.persistCreateTask(payload);
 
     const historyEntry: TaskStatusHistory = {
       id: crypto.randomUUID(),
@@ -655,13 +615,13 @@ export class TaskService {
       if ('due_date' in payloadFields && (!payloadFields.due_date || (typeof payloadFields.due_date === 'string' && payloadFields.due_date.trim() === ''))) {
         (payloadFields as any).due_date = null;
       }
-      if ('workflow_id' in payloadFields && (!payloadFields.workflow_id || !this.syncService.isValidUuid(payloadFields.workflow_id))) {
+      if ('workflow_id' in payloadFields && (!payloadFields.workflow_id || !isValidUuid(payloadFields.workflow_id))) {
         (payloadFields as any).workflow_id = null;
       }
-      if ('parent_id' in payloadFields && (!payloadFields.parent_id || !this.syncService.isValidUuid(payloadFields.parent_id))) {
+      if ('parent_id' in payloadFields && (!payloadFields.parent_id || !isValidUuid(payloadFields.parent_id))) {
         (payloadFields as any).parent_id = null;
       }
-      this.syncService.enqueue('UPDATE_TASK', { id, ...payloadFields });
+      await this.persistUpdateTask(id, payloadFields);
     }
 
     return updatedTask;
@@ -802,14 +762,16 @@ export class TaskService {
       [updatedEntry.task_id]: [...(map[updatedEntry.task_id] || []), updatedEntry]
     }));
     this.saveToStorage();
-    this.syncService.enqueue('ADD_STATUS_HISTORY', updatedEntry);
+    this.persistStatusHistory(updatedEntry).catch(err =>
+      console.warn('[TaskService] Failed to persist status history:', err)
+    );
   }
 
   async loadStatusHistoryForTask(taskId: string, forceFetch: boolean = false): Promise<TaskStatusHistory[]> {
     const cachedHistory = this.taskStatusHistory()[taskId];
 
     if (!forceFetch && cachedHistory !== undefined) {
-      if (this.syncService.isOnline()) {
+      if (this.supabaseService.isOnline()) {
         this.fetchStatusHistoryFromRemote(taskId).catch(err =>
           console.warn('[TaskService] Background status history refresh failed:', err)
         );
@@ -817,7 +779,7 @@ export class TaskService {
       return cachedHistory;
     }
 
-    if (this.syncService.isOnline()) {
+    if (this.supabaseService.isOnline()) {
       return await this.fetchStatusHistoryFromRemote(taskId);
     }
 
@@ -827,7 +789,7 @@ export class TaskService {
   private async fetchStatusHistoryFromRemote(taskId: string): Promise<TaskStatusHistory[]> {
     const localList = this.taskStatusHistory()[taskId] || [];
 
-    if (this.syncService.isOnline()) {
+    if (this.supabaseService.isOnline() && this.supabaseService.isConfigured) {
       try {
         const { data, error } = await this.supabaseService.supabase
           .from('task_status_history')
@@ -836,28 +798,15 @@ export class TaskService {
           .order('created_at', { ascending: false });
 
         if (!error && data) {
-          const remoteHistory = data as TaskStatusHistory[];
-          const pendingQueue = this.syncService.pendingSyncQueue();
-          const pendingOps = pendingQueue.filter(op => op.type === 'ADD_STATUS_HISTORY' && op.payload.task_id === taskId);
-          const pendingIds = new Set(pendingOps.map(op => op.payload.id).filter(Boolean));
-
-          const mergedMap = new Map<string, TaskStatusHistory>();
-          remoteHistory.forEach(h => mergedMap.set(h.id, h));
-          localList.forEach(h => {
-            if (pendingIds.has(h.id) || !mergedMap.has(h.id)) {
-              mergedMap.set(h.id, h);
-            }
-          });
-
-          const finalHistory = Array.from(mergedMap.values())
+          const remoteHistory = (data as TaskStatusHistory[])
             .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
           this.taskStatusHistory.update(map => ({
             ...map,
-            [taskId]: finalHistory
+            [taskId]: remoteHistory
           }));
           this.saveToStorage();
-          return finalHistory;
+          return remoteHistory;
         }
       } catch (e) {
         // fallback
@@ -889,7 +838,7 @@ export class TaskService {
     if (!existing) return false;
 
     // Direct online Supabase deletion check
-    if (this.syncService.isOnline() && this.supabaseService.isConfigured && this.supabaseService.supabase) {
+    if (this.supabaseService.isOnline() && this.supabaseService.isConfigured && this.supabaseService.supabase) {
       try {
         const { error } = await this.supabaseService.supabase
           .from('tasks')
@@ -930,7 +879,6 @@ export class TaskService {
     });
 
     this.saveToStorage();
-    this.syncService.enqueue('DELETE_TASK', { id });
     return true;
   }
 
@@ -1001,10 +949,20 @@ export class TaskService {
           return changed ? updated : map;
         });
 
-        // 4) Queue sync delete operations for chunk
-        chunk.forEach(id => {
-          this.syncService.enqueue('DELETE_TASK', { id });
-        });
+        // 4) Delete chunk directly in Supabase
+        if (this.supabaseService.isOnline() && this.supabaseService.isConfigured && this.supabaseService.supabase) {
+          try {
+            const { error } = await this.supabaseService.supabase
+              .from('tasks')
+              .delete()
+              .in('id', chunk);
+            if (error) {
+              console.error('[TaskService] Batch delete failed in Supabase:', error.message);
+            }
+          } catch (e) {
+            console.error('[TaskService] Batch delete exception:', e);
+          }
+        }
 
         const current = Math.min(i + chunkSize, total);
         const percentage = Math.round((current / total) * 100);
@@ -1135,18 +1093,18 @@ export class TaskService {
           }
         });
 
-        // 3) Enqueue sync update for chunk
-        chunk.forEach(id => {
+        // 3) Persist updates directly to Supabase for chunk
+        for (const id of chunk) {
           const updatedTask = this.tasks().find(t => t.id === id);
           if (updatedTask) {
             const payloadFields: any = { ...updatedTask };
             if (!payloadFields.due_date) payloadFields.due_date = null;
-            if (!payloadFields.workflow_id || !this.syncService.isValidUuid(payloadFields.workflow_id)) {
+            if (!payloadFields.workflow_id || !isValidUuid(payloadFields.workflow_id)) {
               payloadFields.workflow_id = null;
             }
-            this.syncService.enqueue('UPDATE_TASK', { id, ...payloadFields });
+            await this.persistUpdateTask(id, payloadFields);
           }
-        });
+        }
 
         const current = Math.min(i + chunkSize, total);
         const percentage = Math.round((current / total) * 100);
@@ -1226,7 +1184,7 @@ export class TaskService {
     const from = (page - 1) * pageSize;
     const to = page * pageSize - 1;
 
-    if (this.syncService.isOnline() && (forceFetch || this.supabaseService.isConfigured)) {
+    if (this.supabaseService.isOnline() && (forceFetch || this.supabaseService.isConfigured)) {
       try {
         const { data, error, count } = await this.supabaseService.supabase
           .from('task_comments')
@@ -1292,34 +1250,15 @@ export class TaskService {
         .order('created_at', { ascending: true });
 
       if (!error && data) {
-        const remoteComments = data as TaskComment[];
-        const pendingQueue = this.syncService.pendingSyncQueue();
-
-        const pendingOps = pendingQueue.filter(op =>
-          (op.type === 'ADD_COMMENT' || op.type === 'UPDATE_COMMENT' || op.type === 'DELETE_COMMENT') &&
-          (op.payload.task_id === taskId || op.payload.id)
-        );
-        const pendingCommentIds = new Set(pendingOps.map(op => op.payload.id).filter(Boolean));
-        const deletedCommentIds = new Set(pendingQueue.filter(op => op.type === 'DELETE_COMMENT').map(op => op.payload.id).filter(Boolean));
-
-        const mergedMap = new Map<string, TaskComment>();
-        remoteComments.forEach(c => mergedMap.set(c.id, c));
-        localComments.forEach(c => {
-          if (pendingCommentIds.has(c.id) || !mergedMap.has(c.id)) {
-            mergedMap.set(c.id, c);
-          }
-        });
-
-        const finalComments = Array.from(mergedMap.values())
-          .filter(c => !deletedCommentIds.has(c.id))
+        const remoteComments = (data as TaskComment[])
           .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 
         this.taskComments.update(map => ({
           ...map,
-          [taskId]: finalComments
+          [taskId]: remoteComments
         }));
         this.saveToStorage();
-        return finalComments;
+        return remoteComments;
       }
     } catch (e) {
       console.warn('Could not load comments from Supabase', e);
@@ -1387,22 +1326,22 @@ export class TaskService {
     }));
     this.saveToStorage();
 
-    this.syncService.enqueue('ADD_COMMENT', newComm);
-
-    // Immediate direct Supabase upsert if online
-    if (this.syncService.isOnline()) {
+    // Direct Supabase upsert
+    if (this.supabaseService.isOnline() && this.supabaseService.isConfigured && isValidUuid(taskId)) {
       const payload: any = { ...newComm };
       if (currentUser?.id && !payload.user_id) {
         payload.user_id = currentUser.id;
       }
-      this.supabaseService.supabase
-        .from('task_comments')
-        .upsert([payload])
-        .then(({ error }) => {
-          if (error) {
-            console.warn('[TaskService] Direct comment insert failed:', error.message);
-          }
-        });
+      try {
+        const { error } = await this.supabaseService.supabase
+          .from('task_comments')
+          .upsert([payload]);
+        if (error) {
+          console.error('[TaskService] Direct comment insert failed:', error.message);
+        }
+      } catch (e) {
+        console.error('[TaskService] Direct comment insert exception:', e);
+      }
     }
 
     return newComm;
@@ -1437,7 +1376,15 @@ export class TaskService {
       });
 
       this.saveToStorage();
-      this.syncService.enqueue('UPDATE_COMMENT', { id: commentId, content: updatedComment.content, updated_at: updatedAt });
+      if (this.supabaseService.isOnline() && this.supabaseService.isConfigured) {
+        const { error } = await this.supabaseService.supabase
+          .from('task_comments')
+          .update({ content: updatedComment.content, updated_at: updatedAt })
+          .eq('id', commentId);
+        if (error) {
+          console.error('[TaskService] Failed to update comment in Supabase:', error.message);
+        }
+      }
       return updatedComment;
     } catch (e) {
       console.error('[TaskService] Failed to update comment:', e);
@@ -1455,7 +1402,154 @@ export class TaskService {
     });
 
     this.saveToStorage();
-    this.syncService.enqueue('DELETE_COMMENT', { id: commentId });
+    if (this.supabaseService.isOnline() && this.supabaseService.isConfigured) {
+      try {
+        const { error } = await this.supabaseService.supabase
+          .from('task_comments')
+          .delete()
+          .eq('id', commentId);
+        if (error) {
+          console.error('[TaskService] Failed to delete comment in Supabase:', error.message);
+        }
+      } catch (e) {
+        console.error('[TaskService] Exception deleting comment in Supabase:', e);
+      }
+    }
+  }
+
+  private stripMissingColumn(payload: any, error: any): boolean {
+    if (!payload || !error) return false;
+    const match = String(error.message || '').match(/Could not find the '([^']+)' column/i);
+    if (match && match[1] && match[1] in payload) {
+      delete payload[match[1]];
+      return true;
+    }
+    return false;
+  }
+
+  private async persistCreateTask(payload: any): Promise<void> {
+    if (!this.supabaseService.isOnline() || !this.supabaseService.isConfigured) return;
+    const currentUser = this.authService.user();
+    if (!currentUser?.id) return;
+
+    const cleanPayload: any = { ...payload, user_id: currentUser.id };
+    if (cleanPayload.workflow_id && !isValidUuid(cleanPayload.workflow_id)) {
+      cleanPayload.workflow_id = null;
+    }
+    if (!cleanPayload.project_id || !isValidUuid(cleanPayload.project_id)) {
+      console.warn('[TaskService] Skipping Supabase createTask: missing valid UUID project_id');
+      return;
+    }
+
+    try {
+      const sb = this.supabaseService.supabase;
+      let { error } = await sb.from('tasks').upsert([cleanPayload]);
+
+      if (error && error.code === 'PGRST204') {
+        const optionalCols = ['reporter', 'severity', 'reproducibility', 'is_app_report', 'report_category', 'attachments'];
+        for (const col of optionalCols) delete cleanPayload[col];
+        this.stripMissingColumn(cleanPayload, error);
+        let retry = await sb.from('tasks').upsert([cleanPayload]);
+        let retryCount = 0;
+        while (retry.error && retry.error.code === 'PGRST204' && retryCount < 5) {
+          if (!this.stripMissingColumn(cleanPayload, retry.error)) break;
+          retry = await sb.from('tasks').upsert([cleanPayload]);
+          retryCount++;
+        }
+        error = retry.error;
+      }
+
+      if (error && (error.code === '23503' || String(error.message).includes('foreign key constraint'))) {
+        if (cleanPayload.workflow_id) cleanPayload.workflow_id = null;
+        const fkRetry = await sb.from('tasks').upsert([cleanPayload]);
+        error = fkRetry.error;
+      }
+
+      if (error) {
+        console.error('[TaskService] Failed to create task in Supabase:', error.message);
+      }
+    } catch (e) {
+      console.error('[TaskService] Exception creating task in Supabase:', e);
+    }
+  }
+
+  private async persistUpdateTask(id: string, payloadFields: any): Promise<void> {
+    if (!this.supabaseService.isOnline() || !this.supabaseService.isConfigured) return;
+    const currentUser = this.authService.user();
+    if (!currentUser?.id) return;
+
+    const { id: _id, project_id: _pid, ...updates } = payloadFields;
+    const cleanUpdates: any = { ...updates, user_id: currentUser.id };
+    if ('workflow_id' in cleanUpdates && cleanUpdates.workflow_id && !isValidUuid(cleanUpdates.workflow_id)) {
+      cleanUpdates.workflow_id = null;
+    }
+    if ('due_date' in cleanUpdates && (!cleanUpdates.due_date || (typeof cleanUpdates.due_date === 'string' && cleanUpdates.due_date.trim() === ''))) {
+      cleanUpdates.due_date = null;
+    }
+
+    try {
+      const sb = this.supabaseService.supabase;
+      let { error } = await sb.from('tasks').update(cleanUpdates).eq('id', id);
+
+      if (error && error.code === 'PGRST204') {
+        delete cleanUpdates.is_app_report;
+        delete cleanUpdates.report_category;
+        delete cleanUpdates.attachments;
+        this.stripMissingColumn(cleanUpdates, error);
+        let retry = await sb.from('tasks').update(cleanUpdates).eq('id', id);
+        let retryCount = 0;
+        while (retry.error && retry.error.code === 'PGRST204' && retryCount < 5) {
+          if (!this.stripMissingColumn(cleanUpdates, retry.error)) break;
+          retry = await sb.from('tasks').update(cleanUpdates).eq('id', id);
+          retryCount++;
+        }
+        error = retry.error;
+      }
+
+      if (error && (error.code === '23503' || String(error.message).includes('foreign key constraint'))) {
+        if (cleanUpdates.workflow_id) cleanUpdates.workflow_id = null;
+        const fkRetry = await sb.from('tasks').update(cleanUpdates).eq('id', id);
+        error = fkRetry.error;
+      }
+
+      if (error) {
+        console.error('[TaskService] Failed to update task in Supabase:', error.message);
+      }
+    } catch (e) {
+      console.error('[TaskService] Exception updating task in Supabase:', e);
+    }
+  }
+
+  private async persistStatusHistory(entry: TaskStatusHistory): Promise<void> {
+    if (!this.supabaseService.isOnline() || !this.supabaseService.isConfigured) return;
+    const currentUser = this.authService.user();
+    if (!currentUser?.id || !isValidUuid(entry.task_id)) return;
+
+    const cleanPayload: any = { ...entry, user_id: currentUser.id };
+    try {
+      const sb = this.supabaseService.supabase;
+      let { error } = await sb.from('task_status_history').upsert([cleanPayload]);
+
+      if (error && error.code === 'PGRST204') {
+        const optionalCols = ['action_type', 'details', 'changed_by'];
+        for (const col of optionalCols) delete cleanPayload[col];
+        this.stripMissingColumn(cleanPayload, error);
+        let retry = await sb.from('task_status_history').upsert([cleanPayload]);
+        let retryCount = 0;
+        while (retry.error && retry.error.code === 'PGRST204' && retryCount < 5) {
+          if (!this.stripMissingColumn(cleanPayload, retry.error)) break;
+          retry = await sb.from('task_status_history').upsert([cleanPayload]);
+          retryCount++;
+        }
+        error = retry.error;
+      }
+
+      if (error) {
+        console.warn('[TaskService] Failed to save status history in Supabase:', error.message);
+      }
+    } catch (e) {
+      console.warn('[TaskService] Exception saving status history in Supabase:', e);
+    }
   }
 
   resetState() {

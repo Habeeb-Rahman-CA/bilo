@@ -3,7 +3,6 @@ import { AuthService } from './auth.service';
 import { ProjectService } from './project.service';
 import { TaskService } from './task.service';
 import { WorkflowService } from './workflow.service';
-import { SyncService } from './sync.service';
 
 describe('AuthService initAuth resilience', () => {
   it('should set authLoading to false even if getSession throws an error', async () => {
@@ -490,14 +489,12 @@ describe('AuthService cross-tab sign-out and state isolation', () => {
     const resetProjectSpy = vi.fn();
     const resetTaskSpy = vi.fn();
     const resetWorkflowSpy = vi.fn();
-    const resetSyncSpy = vi.fn();
 
     const mockInjector: any = {
       get: vi.fn((token: any) => {
         if (token === ProjectService) return { resetState: resetProjectSpy };
         if (token === TaskService) return { resetState: resetTaskSpy };
         if (token === WorkflowService) return { resetState: resetWorkflowSpy };
-        if (token === SyncService) return { resetState: resetSyncSpy };
         return null;
       })
     };
@@ -515,7 +512,6 @@ describe('AuthService cross-tab sign-out and state isolation', () => {
     expect(resetProjectSpy).toHaveBeenCalled();
     expect(resetTaskSpy).toHaveBeenCalled();
     expect(resetWorkflowSpy).toHaveBeenCalled();
-    expect(resetSyncSpy).toHaveBeenCalled();
   });
 
   it('should purge remote Supabase data and local storage when purgeAllUserDataFromRemoteAndLocal is invoked', async () => {

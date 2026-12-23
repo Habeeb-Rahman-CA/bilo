@@ -4,7 +4,6 @@ import { SupabaseService } from './supabase.service';
 import { ProjectService } from './project.service';
 import { TaskService } from './task.service';
 import { WorkflowService } from './workflow.service';
-import { SyncService } from './sync.service';
 import { PushNotificationService } from './push-notification.service';
 import { UserProfile } from '../models/user-profile.model';
 import { globalAuthRateLimiter } from '../utils/rate-limiter.util';
@@ -372,12 +371,10 @@ export class AuthService implements OnDestroy {
       const projectService = this.injector.get(ProjectService);
       const taskService = this.injector.get(TaskService);
       const workflowService = this.injector.get(WorkflowService);
-      const syncService = this.injector.get(SyncService);
       const pushNotificationService = this.injector.get(PushNotificationService);
       projectService.resetState();
       taskService.resetState();
       workflowService.resetState();
-      syncService.resetState();
       pushNotificationService.resetState();
     } catch (e) {
       console.warn('[AuthService] Error resetting state:', e);
@@ -432,13 +429,8 @@ export class AuthService implements OnDestroy {
       const projectService = this.injector.get(ProjectService);
       const taskService = this.injector.get(TaskService);
       const workflowService = this.injector.get(WorkflowService);
-      const syncService = this.injector.get(SyncService);
       const pushNotificationService = this.injector.get(PushNotificationService);
 
-      await Promise.all([
-        syncService.loadQueueFromStorage(this.user()?.id),
-        syncService.loadDlqFromStorage(this.user()?.id)
-      ]);
       pushNotificationService.loadHistoryFromStorage(this.user()?.id);
       projectService.loadFromStorage();
       taskService.loadFromStorage();

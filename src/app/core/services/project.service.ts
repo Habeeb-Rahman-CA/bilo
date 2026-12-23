@@ -1,6 +1,5 @@
 import { Injectable, signal, Injector } from '@angular/core';
 import { SupabaseService } from './supabase.service';
-import { SyncService } from './sync.service';
 import { AuthService } from './auth.service';
 import { TaskService } from './task.service';
 import { WorkflowService } from './workflow.service';
@@ -23,17 +22,11 @@ export class ProjectService {
 
   constructor(
     private supabaseService: SupabaseService,
-    private syncService: SyncService,
     private authService: AuthService,
     private injector: Injector
   ) {
     this.loadFromStorage();
     this.loadFromSupabase();
-
-    this.syncService.onConnectionRestored(() => {
-      console.log('[ProjectService] Connection restored. Reloading remote projects...');
-      this.loadFromSupabase();
-    });
   }
 
   loadFromStorage() {
@@ -200,7 +193,7 @@ export class ProjectService {
   }
 
   async loadFromSupabase() {
-    if (!this.syncService.isOnline() || !this.supabaseService.isConfigured) return;
+    if (!this.supabaseService.isOnline() || !this.supabaseService.isConfigured) return;
 
     const currentUser = this.authService.user();
     if (!currentUser) {
@@ -358,15 +351,24 @@ export class ProjectService {
       payload.user_id = currentUser.id;
     }
 
-    if (currentUser?.id && this.syncService.isOnline()) {
+    if (currentUser?.id && this.supabaseService.isOnline() && this.supabaseService.isConfigured) {
       try {
-        const { error: projErr } = await this.supabaseService.supabase
+        let { error: projErr } = await this.supabaseService.supabase
           .from('projects')
           .upsert([payload]);
 
+        if (projErr && projErr.code === 'PGRST204') {
+          const fallbackPayload = { ...payload };
+          delete fallbackPayload.image_url;
+          delete fallbackPayload.icon;
+          const retry = await this.supabaseService.supabase
+            .from('projects')
+            .upsert([fallbackPayload]);
+          projErr = retry.error;
+        }
+
         if (projErr) {
-          console.warn('Failed to save project to Supabase directly, queueing for sync:', projErr);
-          this.syncService.enqueue('CREATE_PROJECT', payload);
+          console.error('[ProjectService] Failed to save project to Supabase:', projErr.message || projErr);
         } else {
           // Project row created in Supabase! Now insert owner record in project_members
           const { error: memberErr } = await this.supabaseService.supabase
@@ -383,11 +385,8 @@ export class ProjectService {
           }
         }
       } catch (e) {
-        console.warn('Error saving project to Supabase:', e);
-        this.syncService.enqueue('CREATE_PROJECT', payload);
+        console.error('[ProjectService] Error saving project to Supabase:', e);
       }
-    } else {
-      this.syncService.enqueue('CREATE_PROJECT', payload);
     }
 
     return newProj;
@@ -406,7 +405,7 @@ export class ProjectService {
       return '';
     }
 
-    if (this.syncService.isOnline() && this.supabaseService.isConfigured) {
+    if (this.supabaseService.isOnline() && this.supabaseService.isConfigured) {
       try {
         const fileExt = file.name.split('.').pop() || 'png';
         const fileName = `project-${crypto.randomUUID()}.${fileExt}`;
@@ -487,19 +486,41 @@ export class ProjectService {
     this.logActivity(id, 'Updated', `Project metadata updated`);
     this.saveToStorage();
 
-    this.syncService.enqueue('UPDATE_PROJECT', {
-      id,
-      name: updatedProj.name,
-      slug: updatedProj.slug,
-      description: updatedProj.description,
-      repository_url: updatedProj.repository_url,
-      status: updatedProj.status,
-      labels: updatedProj.labels,
-      color: updatedProj.color,
-      image_url: updatedProj.image_url,
-      icon: updatedProj.icon,
-      updated_at: updatedProj.updated_at
-    });
+    if (this.supabaseService.isOnline() && this.supabaseService.isConfigured) {
+      const updatePayload: any = {
+        name: updatedProj.name,
+        slug: updatedProj.slug,
+        description: updatedProj.description,
+        repository_url: updatedProj.repository_url,
+        status: updatedProj.status,
+        labels: updatedProj.labels,
+        color: updatedProj.color,
+        image_url: updatedProj.image_url,
+        icon: updatedProj.icon,
+        updated_at: updatedProj.updated_at
+      };
+      try {
+        let { error } = await this.supabaseService.supabase
+          .from('projects')
+          .update(updatePayload)
+          .eq('id', id);
+
+        if (error && error.code === 'PGRST204') {
+          delete updatePayload.image_url;
+          delete updatePayload.icon;
+          const retry = await this.supabaseService.supabase
+            .from('projects')
+            .update(updatePayload)
+            .eq('id', id);
+          error = retry.error;
+        }
+        if (error) {
+          console.error('[ProjectService] Failed to update project in Supabase:', error.message || error);
+        }
+      } catch (e) {
+        console.error('[ProjectService] Exception updating project in Supabase:', e);
+      }
+    }
 
     return updatedProj;
   }
@@ -542,7 +563,33 @@ export class ProjectService {
     }
 
     this.saveToStorage();
-    this.syncService.enqueue('DELETE_PROJECT', { id });
+
+    if (this.supabaseService.isOnline() && this.supabaseService.isConfigured) {
+      try {
+        const sb = this.supabaseService.supabase;
+        try {
+          const { data: projTasks } = await sb.from('tasks').select('id').eq('project_id', id);
+          if (projTasks && projTasks.length > 0) {
+            const taskIds = projTasks.map((t: any) => t.id);
+            await sb.from('task_comments').delete().in('task_id', taskIds);
+            await sb.from('task_status_history').delete().in('task_id', taskIds);
+          }
+          await sb.from('tasks').delete().eq('project_id', id);
+          await sb.from('workflows').delete().eq('project_id', id);
+          await sb.from('project_activities').delete().eq('project_id', id);
+          await sb.from('project_members').delete().eq('project_id', id);
+        } catch (cascadeErr) {
+          console.warn('[ProjectService] Non-fatal error during pre-delete cascade cleanup:', cascadeErr);
+        }
+
+        const { error } = await sb.from('projects').delete().eq('id', id);
+        if (error) {
+          console.error('[ProjectService] Failed to delete project in Supabase:', error.message || error);
+        }
+      } catch (e) {
+        console.error('[ProjectService] Exception deleting project in Supabase:', e);
+      }
+    }
   }
 
   sanitizeActivityText(input?: string): string {
@@ -572,7 +619,16 @@ export class ProjectService {
     };
     this.activities.update(list => [newAct, ...list]);
     this.saveToStorage();
-    this.syncService.enqueue('ADD_PROJECT_ACTIVITY', newAct);
+
+    if (currentUser?.id && this.supabaseService.isOnline() && this.supabaseService.isConfigured) {
+      Promise.resolve(
+        this.supabaseService.supabase
+          .from('project_activities')
+          .upsert([{ ...newAct, user_id: currentUser.id }])
+      ).catch(e => {
+        console.warn('[ProjectService] Failed to save project activity:', e);
+      });
+    }
   }
 
   resetState() {
@@ -615,7 +671,7 @@ export class ProjectService {
 
   async getProjectMembers(projectId: string): Promise<ProjectMember[]> {
     let rawMembers: ProjectMember[] = [];
-    if (this.syncService.isOnline()) {
+    if (this.supabaseService.isOnline()) {
       try {
         const { data, error } = await this.supabaseService.supabase
           .from('project_members')
@@ -631,7 +687,7 @@ export class ProjectService {
         console.error('Exception while fetching project members:', e);
       }
     } else {
-      console.warn('SyncService is offline; loading fallback project members from local state.');
+      console.warn('[ProjectService] Network unavailable; cannot fetch remote project members.');
     }
 
     // If database query produced no members (due to offline state, error, or empty database response), build fallback members from local memory
@@ -741,8 +797,8 @@ export class ProjectService {
       }
     }
 
-    if (!this.syncService.isOnline()) {
-      return { success: false, error: 'Cannot add member while offline. Please reconnect to network.' };
+    if (!this.supabaseService.isOnline()) {
+      return { success: false, error: 'Cannot add member without network connection. Please reconnect.' };
     }
 
     try {
@@ -905,7 +961,7 @@ export class ProjectService {
   }
 
   async removeProjectMember(projectId: string, memberId: string): Promise<boolean> {
-    if (!this.syncService.isOnline()) return false;
+    if (!this.supabaseService.isOnline()) return false;
     try {
       const members = await this.getProjectMembers(projectId);
       const target = members.find(m => m.id === memberId);
@@ -942,7 +998,7 @@ export class ProjectService {
   }
 
   async updateMemberRole(projectId: string, memberId: string, newRole: ProjectRole): Promise<boolean> {
-    if (!this.syncService.isOnline()) return false;
+    if (!this.supabaseService.isOnline()) return false;
     try {
       const { error } = await this.supabaseService.supabase
         .from('project_members')
@@ -960,7 +1016,7 @@ export class ProjectService {
   }
 
   async transferOwnership(projectId: string, targetUserId: string): Promise<boolean> {
-    if (!this.syncService.isOnline()) return false;
+    if (!this.supabaseService.isOnline()) return false;
     try {
       const { error: projError } = await this.supabaseService.supabase
         .from('projects')
@@ -1019,7 +1075,7 @@ export class ProjectService {
     const existing = this.projects().find(p => p.id === projectId);
     if (existing) return existing;
 
-    if (!this.syncService.isOnline()) return null;
+    if (!this.supabaseService.isOnline()) return null;
     try {
       const { data, error } = await this.supabaseService.supabase
         .from('projects')

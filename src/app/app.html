@@ -54,51 +54,14 @@
         </button>
       }
       @if (!supabaseService.isConfigured) {
-        <span class="badge-mono badge-rose offline-header-badge" title="Cloud database unconfigured - Operating in local storage mode only. Data will not persist to cloud DB." role="alert">
-          <i class="fi fi-rr-exclamation"></i> <span class="offline-text">LOCAL ONLY (NO CLOUD DB)</span>
+        <span class="badge-mono badge-rose offline-header-badge" title="Cloud database unconfigured - Supabase credentials are required." role="alert">
+          <i class="fi fi-rr-exclamation"></i> <span class="offline-text">NO CLOUD DB</span>
         </span>
-      } @else if (syncService.connectionStatus() === 'offline' || !syncService.isOnline()) {
-        <span class="badge-mono badge-amber offline-header-badge" title="Offline Mode - Backend connection lost. Changes stored locally." role="status">
-          <i class="fi fi-rr-wifi-slash"></i> <span class="offline-text">OFFLINE</span> ({{ syncService.pendingSyncQueue().length }})
-          <button class="btn btn-ghost btn-xs text-amber retry-conn-btn" (click)="retryConnection()" [disabled]="retryingConnection()" title="Retry connection health check">
+      } @else if (!supabaseService.isOnline()) {
+        <span class="badge-mono badge-amber offline-header-badge" title="No network connection - Reconnect to continue." role="status">
+          <i class="fi fi-rr-wifi-slash"></i> <span class="offline-text">NO NETWORK</span>
+          <button class="btn btn-ghost btn-xs text-amber retry-conn-btn" (click)="retryConnection()" [disabled]="retryingConnection()" title="Retry network connection">
             <i class="fi fi-rr-refresh" [class.spin]="retryingConnection()"></i> {{ retryingConnection() ? 'Retrying...' : 'Retry' }}
-          </button>
-        </span>
-      } @else if (syncService.connectionStatus() === 'degraded') {
-        <span class="badge-mono badge-amber offline-header-badge" title="Server Connection Degraded - Attempting to reconnect..." role="status">
-          <i class="fi fi-rr-refresh spin"></i> <span class="offline-text">RECONNECTING...</span>
-          <button class="btn btn-ghost btn-xs text-amber retry-conn-btn" (click)="retryConnection()" [disabled]="retryingConnection()" title="Retry connection health check">
-            <i class="fi fi-rr-refresh" [class.spin]="retryingConnection()"></i> {{ retryingConnection() ? 'Retrying...' : 'Retry' }}
-          </button>
-        </span>
-      } @else if (syncService.syncing()) {
-        <!-- Actively syncing right now -->
-        <span class="badge-mono badge-sky offline-header-badge syncing-active-badge"
-              title="Syncing changes to cloud database... ({{ syncService.pendingSyncQueue().length }} operations remaining)"
-              role="status" aria-live="polite">
-          <i class="fi fi-rr-cloud-upload spin"></i>
-          <span class="offline-text">SYNCING ({{ syncService.pendingSyncQueue().length }})</span>
-        </span>
-      } @else if (syncService.pendingSyncQueue().length > 0) {
-        <!-- Queued but not yet syncing (e.g. just came back online, waiting for next sync tick) -->
-        <span class="badge-mono badge-violet offline-header-badge"
-              title="{{ syncService.pendingSyncQueue().length }} change(s) queued — will sync automatically when online"
-              role="status">
-          <i class="fi fi-rr-cloud-upload"></i>
-          <span class="offline-text">QUEUED ({{ syncService.pendingSyncQueue().length }})</span>
-        </span>
-      }
-      @if (syncService.deadLetterQueue().length > 0) {
-        <!-- Permanent sync failures visible at all times -->
-        <span class="badge-mono badge-rose offline-header-badge dlq-badge"
-              title="{{ syncService.deadLetterQueue().length }} operation(s) failed permanently and could not be synced. Last error: {{ syncService.deadLetterQueue()[0]?.lastError || 'Unknown error' }}"
-              role="alert">
-          <i class="fi fi-rr-cloud-exclamation"></i>
-          <span class="offline-text">SYNC ERRORS ({{ syncService.deadLetterQueue().length }})</span>
-          <button class="btn btn-ghost btn-xs text-rose retry-conn-btn"
-                  (click)="syncService.clearDeadLetterQueue()"
-                  title="Dismiss failed sync operations">
-            <i class="fi fi-rr-cross-small"></i>
           </button>
         </span>
       }
@@ -364,17 +327,14 @@
       </div>
       }
 
-      <!-- Offline Mode Notice Banner -->
-      @if (!syncService.isOnline()) {
+      <!-- Network Unavailable Notice Banner -->
+      @if (!supabaseService.isOnline()) {
       <div class="offline-banner-strip paper-panel font-mono">
         <div class="offline-banner-left">
           <span class="status-dot dot-amber"></span>
-          <strong>OFFLINE MODE</strong>
-          <span class="offline-banner-msg">Your changes will automatically sync when you're back online.</span>
+          <strong>NO NETWORK CONNECTION</strong>
+          <span class="offline-banner-msg">Network connection is required. Please reconnect to continue.</span>
         </div>
-        @if (syncService.pendingSyncQueue().length > 0) {
-        <span class="badge-mono badge-amber">{{ syncService.pendingSyncQueue().length }} QUEUED</span>
-        }
       </div>
       }
 
@@ -483,12 +443,12 @@
   <!-- Clean Paper Footer (Desktop) -->
   <footer class="app-footer paper-panel font-mono">
     <div class="footer-left">
-      @if (syncService.isOnline()) {
+      @if (supabaseService.isOnline()) {
       <span class="status-dot dot-emerald"></span>
       <span>ONLINE</span>
       } @else {
       <span class="status-dot dot-amber"></span>
-      <span class="text-amber">OFFLINE (QUEUED: {{ syncService.pendingSyncQueue().length }})</span>
+      <span class="text-amber">NO NETWORK</span>
       }
       <span class="footer-sep">•</span>
       <span>ACTIVE: {{ workspaceService.activeWorkspace() }}</span>

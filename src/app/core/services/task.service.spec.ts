@@ -5,10 +5,10 @@ import { Task, Workflow } from '../models/project.model';
 describe('TaskService - Task Restoration & Target Status Column Recovery', () => {
   let taskService: TaskService;
   let mockSupabase: any;
-  let mockSync: any;
   let mockProject: any;
   let mockPush: any;
   let mockAuth: any;
+  let mockProgress: any;
   let mockWorkflowService: any;
   let mockInjector: any;
 
@@ -17,15 +17,15 @@ describe('TaskService - Task Restoration & Target Status Column Recovery', () =>
 
     mockSupabase = {
       isConfigured: false,
+      isOnline: () => false,
       supabase: {}
     };
 
-    mockSync = {
-      isOnline: () => false,
-      onConnectionRestored: vi.fn(),
-      enqueue: vi.fn(),
-      pendingSyncQueue: () => [],
-      isValidUuid: () => true
+    mockProgress = {
+      start: vi.fn(),
+      update: vi.fn(),
+      complete: vi.fn(),
+      fail: vi.fn()
     };
 
     mockProject = {
@@ -60,10 +60,10 @@ describe('TaskService - Task Restoration & Target Status Column Recovery', () =>
 
     taskService = new TaskService(
       mockSupabase,
-      mockSync,
       mockProject,
       mockPush,
       mockAuth,
+      mockProgress,
       mockInjector
     );
   });

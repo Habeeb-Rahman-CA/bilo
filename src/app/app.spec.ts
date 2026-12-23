@@ -2,15 +2,16 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { App } from './app';
 import { WorkspaceService } from './core/services/workspace.service';
-import { SyncService } from './core/services/sync.service';
 import { UpdateService } from './core/services/update.service';
 import { TaskShareService } from './core/services/task-share.service';
 import { PushNotificationService } from './core/services/push-notification.service';
+import { ToastService } from './core/services/toast.service';
 import { ThemeService } from './core/services/theme.service';
 import { AuthService } from './core/services/auth.service';
 import { ProjectService } from './core/services/project.service';
 import { TaskService } from './core/services/task.service';
 import { SupabaseService } from './core/services/supabase.service';
+import { ProgressService } from './core/services/progress.service';
 import { registerOpenPopover } from './shared/components/select';
 
 vi.mock('@angular/core', async (importOriginal) => {
@@ -30,10 +31,11 @@ describe('App Popover Management', () => {
     localStorage.clear();
     const themeService = new ThemeService();
     const workspaceService = new WorkspaceService(themeService);
-    const syncService = new SyncService();
     const updateService = new UpdateService();
     const taskShareService = new TaskShareService();
     const pushService = new PushNotificationService();
+    const toastService = new ToastService();
+    const progressService = new ProgressService();
     const supabaseService = new SupabaseService();
     const mockAuthService: any = {
       user: signal(null),
@@ -44,15 +46,15 @@ describe('App Popover Management', () => {
       signOut: vi.fn(),
       closeAuthModal: vi.fn()
     };
-    const projectService = new ProjectService(supabaseService, syncService, mockAuthService);
-    const taskService = new TaskService(supabaseService, syncService, projectService, pushService, mockAuthService);
+    const projectService = new ProjectService(supabaseService, mockAuthService, { get: () => null } as any);
+    const taskService = new TaskService(supabaseService, projectService, pushService, mockAuthService, progressService);
 
     app = new App(
       workspaceService,
-      syncService,
       updateService,
       taskShareService,
       pushService,
+      toastService,
       themeService,
       mockAuthService,
       projectService,

@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '../../../environments/environment';
 
@@ -7,9 +7,14 @@ import { environment } from '../../../environments/environment';
 })
 export class SupabaseService {
   private client!: SupabaseClient;
+  isOnline = signal<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
   constructor() {
     this.initClient();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => this.isOnline.set(true));
+      window.addEventListener('offline', () => this.isOnline.set(false));
+    }
   }
 
   /**

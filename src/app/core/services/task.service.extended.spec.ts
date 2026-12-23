@@ -6,34 +6,27 @@ import { Task } from '../models/project.model';
 // Shared mock factories
 // ---------------------------------------------------------------------------
 
-function makeSupabase() {
+function makeSupabase(online = false, configured = false) {
   const chain: any = {
     select: vi.fn().mockReturnThis(),
-    eq: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockResolvedValue({ data: null, error: null }),
     order: vi.fn().mockResolvedValue({ data: [], error: null }),
     upsert: vi.fn().mockResolvedValue({ data: null, error: null }),
     insert: vi.fn().mockResolvedValue({ data: null, error: null }),
+    update: vi.fn().mockReturnThis(),
     delete: vi.fn().mockReturnThis(),
     in: vi.fn().mockResolvedValue({ data: null, error: null }),
     range: vi.fn().mockResolvedValue({ data: [], error: null, count: 0 }),
     then: vi.fn().mockImplementation((cb: any) => Promise.resolve(cb({ data: null, error: null })))
   };
   return {
-    isConfigured: false,
+    isConfigured: configured,
+    isOnline: () => online,
+    chain,
     supabase: {
       from: vi.fn().mockReturnValue(chain),
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u-1' } } }) }
     }
-  };
-}
-
-function makeSync(online = false) {
-  return {
-    isOnline: () => online,
-    onConnectionRestored: vi.fn(),
-    enqueue: vi.fn(),
-    pendingSyncQueue: () => [],
-    isValidUuid: (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v)
   };
 }
 
@@ -84,12 +77,11 @@ function makeInjector(wfSvc: any) {
 }
 
 function buildService(overrides: {
-  supabase?: any; sync?: any; project?: any; push?: any;
+  supabase?: any; project?: any; push?: any;
   auth?: any; injector?: any; progress?: any;
 } = {}) {
   return new TaskService(
     overrides.supabase ?? makeSupabase(),
-    overrides.sync ?? makeSync(),
     overrides.project ?? makeProject(),
     overrides.push ?? makePush(),
     overrides.auth ?? makeAuth(),
@@ -176,11 +168,13 @@ describe('TaskService.createTask', () => {
     expect(svc.tasks().length).toBe(initial + 1);
   });
 
-  it('should enqueue CREATE_TASK via syncService', async () => {
-    const sync = makeSync();
-    const s = buildService({ sync });
-    await s.createTask({ title: 'Queued Task' });
-    expect(sync.enqueue).toHaveBeenCalledWith('CREATE_TASK', expect.any(Object));
+  it('should persist created task directly to Supabase when online and configured', async () => {
+    const supabase = makeSupabase(true, true);
+    const validProjId = '11111111-1111-1111-1111-111111111111';
+    const s = buildService({ supabase, project: makeProject(validProjId) });
+    await s.createTask({ title: 'Queued Task', project_id: validProjId });
+    expect(supabase.supabase.from).toHaveBeenCalledWith('tasks');
+    expect(supabase.chain.upsert).toHaveBeenCalled();
   });
 
   it('should call logActivity on project service', async () => {
@@ -273,12 +267,13 @@ describe('TaskService.updateTask', () => {
     expect(statusEntries.length).toBe(0);
   });
 
-  it('should enqueue UPDATE_TASK via syncService', async () => {
-    const sync = makeSync();
-    const s = buildService({ sync });
+  it('should persist updated task directly to Supabase when online and configured', async () => {
+    const supabase = makeSupabase(true, true);
+    const s = buildService({ supabase });
     s.tasks.set([makeTask({ id: 't-1' })]);
     await s.updateTask('t-1', { title: 'Updated' });
-    expect(sync.enqueue).toHaveBeenCalledWith('UPDATE_TASK', expect.objectContaining({ id: 't-1' }));
+    expect(supabase.supabase.from).toHaveBeenCalledWith('tasks');
+    expect(supabase.chain.update).toHaveBeenCalled();
   });
 
   it('should reject update with stale expectedUpdatedAt (OCC guard)', async () => {
@@ -331,12 +326,14 @@ describe('TaskService.deleteTask', () => {
     expect(svc.taskStatusHistory()['t-del']).toBeUndefined();
   });
 
-  it('should enqueue DELETE_TASK via syncService when offline', async () => {
-    const sync = makeSync(false);
-    const s = buildService({ sync });
+  it('should delete task directly in Supabase when online and configured', async () => {
+    const supabase = makeSupabase(true, true);
+    const s = buildService({ supabase });
     s.tasks.set([makeTask({ id: 't-del' })]);
-    await s.deleteTask('t-del');
-    expect(sync.enqueue).toHaveBeenCalledWith('DELETE_TASK', { id: 't-del' });
+    const ok = await s.deleteTask('t-del');
+    expect(ok).toBe(true);
+    expect(supabase.supabase.from).toHaveBeenCalledWith('tasks');
+    expect(supabase.chain.delete).toHaveBeenCalled();
   });
 });
 
@@ -399,13 +396,14 @@ describe('TaskService.batchDeleteTasks', () => {
     expect(svc.tasks().find(t => t.id === 't-3')).toBeDefined();
   });
 
-  it('should enqueue DELETE_TASK for each deleted task', async () => {
-    const sync = makeSync();
-    const s = buildService({ sync, progress });
+  it('should delete batch tasks directly in Supabase when online and configured', async () => {
+    const supabase = makeSupabase(true, true);
+    const s = buildService({ supabase, progress });
     s.tasks.set([makeTask({ id: 't-1' }), makeTask({ id: 't-2' })]);
     await s.batchDeleteTasks(['t-1', 't-2']);
-    expect(sync.enqueue).toHaveBeenCalledWith('DELETE_TASK', { id: 't-1' });
-    expect(sync.enqueue).toHaveBeenCalledWith('DELETE_TASK', { id: 't-2' });
+    expect(supabase.supabase.from).toHaveBeenCalledWith('tasks');
+    expect(supabase.chain.delete).toHaveBeenCalled();
+    expect(supabase.chain.in).toHaveBeenCalledWith('id', ['t-1', 't-2']);
   });
 
   it('should reset batchProgress to null after completion', async () => {
@@ -434,8 +432,7 @@ describe('TaskService.batchDeleteTasks', () => {
 describe('TaskService.batchUpdateTasks', () => {
   let svc: TaskService;
   let progress: any;
-  let sync: any;
-  beforeEach(() => { localStorage.clear(); progress = makeProgress(); sync = makeSync(); svc = buildService({ progress, sync }); });
+  beforeEach(() => { localStorage.clear(); progress = makeProgress(); svc = buildService({ progress }); });
   afterEach(() => { localStorage.clear(); });
 
   it('should update status of all matching tasks', async () => {
@@ -527,11 +524,13 @@ describe('TaskService.addComment', () => {
     expect(svc.taskComments()['t-1']?.some(c => c.content === 'First comment')).toBe(true);
   });
 
-  it('should enqueue ADD_COMMENT via syncService', async () => {
-    const sync = makeSync();
-    const s = buildService({ sync });
-    await s.addComment('t-1', 'Sync this', 'Alice');
-    expect(sync.enqueue).toHaveBeenCalledWith('ADD_COMMENT', expect.any(Object));
+  it('should persist new comment directly to Supabase when online and configured', async () => {
+    const supabase = makeSupabase(true, true);
+    const s = buildService({ supabase });
+    const validTaskId = '22222222-2222-2222-2222-222222222222';
+    await s.addComment(validTaskId, 'Sync this', 'Alice');
+    expect(supabase.supabase.from).toHaveBeenCalledWith('task_comments');
+    expect(supabase.chain.upsert).toHaveBeenCalled();
   });
 });
 
@@ -565,12 +564,13 @@ describe('TaskService.updateComment', () => {
     expect(result?.content.length).toBe(10000);
   });
 
-  it('should enqueue UPDATE_COMMENT via syncService', async () => {
-    const sync = makeSync();
-    const s = buildService({ sync });
+  it('should persist updated comment directly to Supabase when online and configured', async () => {
+    const supabase = makeSupabase(true, true);
+    const s = buildService({ supabase });
     s.taskComments.set({ 't-1': [{ id: 'c-1', task_id: 't-1', content: 'Old', created_at: '' }] });
     await s.updateComment('c-1', 't-1', 'New text');
-    expect(sync.enqueue).toHaveBeenCalledWith('UPDATE_COMMENT', expect.objectContaining({ id: 'c-1' }));
+    expect(supabase.supabase.from).toHaveBeenCalledWith('task_comments');
+    expect(supabase.chain.update).toHaveBeenCalled();
   });
 
   it('should set updated_at timestamp on the updated comment', async () => {
@@ -604,12 +604,13 @@ describe('TaskService.deleteComment', () => {
     expect(svc.taskComments()['t-1']?.find(c => c.id === 'c-1')).toBeDefined();
   });
 
-  it('should enqueue DELETE_COMMENT via syncService', async () => {
-    const sync = makeSync();
-    const s = buildService({ sync });
+  it('should delete comment directly in Supabase when online and configured', async () => {
+    const supabase = makeSupabase(true, true);
+    const s = buildService({ supabase });
     s.taskComments.set({ 't-1': [{ id: 'c-del', task_id: 't-1', content: 'x', created_at: '' }] });
     await s.deleteComment('c-del', 't-1');
-    expect(sync.enqueue).toHaveBeenCalledWith('DELETE_COMMENT', { id: 'c-del' });
+    expect(supabase.supabase.from).toHaveBeenCalledWith('task_comments');
+    expect(supabase.chain.delete).toHaveBeenCalled();
   });
 });
 
@@ -620,7 +621,7 @@ describe('TaskService.loadCommentsPaginated (offline fallback)', () => {
   let svc: TaskService;
   beforeEach(() => {
     localStorage.clear();
-    svc = buildService({ sync: makeSync(false) });
+    svc = buildService({ supabase: makeSupabase(false, false) });
     svc.taskComments.set({
       't-1': Array.from({ length: 45 }, (_, i) => ({
         id: `c-${i}`, task_id: 't-1', content: `Comment ${i}`,
