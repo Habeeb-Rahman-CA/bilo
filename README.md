@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.0.4-06b6d4.svg?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/version-2.0.5-06b6d4.svg?style=flat-square" alt="Version">
   <img src="https://img.shields.io/badge/license-MIT-10b981.svg?style=flat-square" alt="License">
   <img src="https://img.shields.io/badge/offline-first%20PWA-8b5cf6.svg?style=flat-square" alt="Offline Ready">
   <img src="https://img.shields.io/badge/keyboard-driven-f59e0b.svg?style=flat-square" alt="Keyboard Driven">

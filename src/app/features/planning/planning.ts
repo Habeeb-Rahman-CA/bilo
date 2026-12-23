@@ -9,6 +9,7 @@ import { ToastService } from '../../core/services/toast.service';
 import {
   ProjectGoal,
   ProjectMilestone,
+  ProjectSprint,
   GoalStatus,
   MilestoneStatus,
   Task,
@@ -22,7 +23,7 @@ import { ConfirmModalComponent } from '../../shared/components/confirm-modal';
 import { TaskModalComponent } from '../../shared/components/task-modal';
 import { TaskDetailModalComponent } from '../../shared/components/task-detail-modal';
 
-type PlanningTab = 'goals' | 'roadmap' | 'milestones' | 'epics';
+type PlanningTab = 'goals' | 'roadmap' | 'milestones' | 'epics' | 'sprints';
 type RoadmapViewMode = 'timeline' | 'quarters';
 type RoadmapItemFilter = 'all' | 'milestones' | 'epics';
 
@@ -91,8 +92,11 @@ interface RoadmapQuarterGroup {
           <button class="btn btn-secondary btn-sm" (click)="openGoalModal()">
             <i class="fi fi-rr-bullseye"></i> New Goal
           </button>
-          <button class="btn btn-primary btn-sm" (click)="openMilestoneModal()">
+          <button class="btn btn-secondary btn-sm" (click)="openMilestoneModal()">
             <i class="fi fi-rr-flag"></i> New Milestone
+          </button>
+          <button class="btn btn-primary btn-sm" (click)="openSprintModal()">
+            <i class="fi fi-rr-refresh"></i> New Sprint
           </button>
         </div>
       </div>
@@ -142,6 +146,10 @@ interface RoadmapQuarterGroup {
         <button class="planning-tab-btn" [class.active]="activeTab() === 'epics'" (click)="activeTab.set('epics')">
           <i class="fi fi-rr-rocket"></i> Epics &amp; Rollup
           <span class="tab-count">{{ projectEpics().length }}</span>
+        </button>
+        <button class="planning-tab-btn" [class.active]="activeTab() === 'sprints'" (click)="activeTab.set('sprints')">
+          <i class="fi fi-rr-refresh"></i> Sprints
+          <span class="tab-count">{{ projectSprints().length }}</span>
         </button>
 
         <div class="tabs-flow-hint desktop-only">
@@ -593,6 +601,216 @@ interface RoadmapQuarterGroup {
         </div>
       }
 
+      <!-- ==================== TAB 5: SPRINTS / ITERATIONS ==================== -->
+      @if (activeTab() === 'sprints') {
+        <div class="planning-section">
+          @if (projectSprints().length === 0) {
+            <div class="empty-state paper-panel">
+              <i class="fi fi-rr-refresh empty-icon text-cyan"></i>
+              <h3>No Sprints / Iterations Yet</h3>
+              <p>Create time-boxed sprints with goals, move tasks from your backlog, track progress, and carry unfinished work forward.</p>
+              <button class="btn btn-primary btn-sm" (click)="openSprintModal()">
+                <i class="fi fi-rr-plus"></i> Create First Sprint
+              </button>
+            </div>
+          } @else {
+            <!-- Active & Planned Sprints -->
+            <div class="milestones-list">
+              @for (sprint of openSprints(); track sprint.id) {
+                @let sp = getSprintProgress(sprint.id);
+                @let sprintTasks = getTasksForSprint(sprint.id);
+                <div class="milestone-card paper-panel" [style.border-left-color]="sprint.status === 'active' ? '#10b981' : '#06b6d4'">
+                  <div class="card-top-row">
+                    <div class="card-title-group">
+                      <span class="color-dot" [style.background]="sprint.status === 'active' ? '#10b981' : '#06b6d4'"></span>
+                      <h3 class="card-title">{{ sprint.name }}</h3>
+                      <span class="status-pill" [ngClass]="'status-' + sprint.status">{{ sprint.status }}</span>
+                    </div>
+                    <div class="card-actions">
+                      @if (sprint.status === 'planned') {
+                        <button class="btn btn-primary btn-xs" (click)="startSprint(sprint)">
+                          <i class="fi fi-rr-play"></i> Start Sprint
+                        </button>
+                      } @else if (sprint.status === 'active') {
+                        <button class="btn btn-secondary btn-xs" (click)="openEndSprintModal(sprint)">
+                          <i class="fi fi-rr-check-circle"></i> End Sprint
+                        </button>
+                      }
+                      <button class="btn btn-ghost btn-xs" (click)="openSprintModal(sprint)" title="Edit Sprint">
+                        <i class="fi fi-rr-edit"></i>
+                      </button>
+                      <button class="btn btn-ghost btn-xs text-rose" (click)="confirmDeleteSprint(sprint)" title="Delete Sprint">
+                        <i class="fi fi-rr-trash"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  @if (sprint.goal) {
+                    <p class="card-desc"><strong>Goal:</strong> {{ sprint.goal }}</p>
+                  }
+
+                  <div class="card-meta-row">
+                    @if (sprint.start_date || sprint.end_date) {
+                      <span class="meta-chip"><i class="fi fi-rr-calendar"></i> {{ sprint.start_date || 'Start TBD' }} &rarr; {{ sprint.end_date || 'End TBD' }}</span>
+                    }
+                    <span class="meta-chip"><i class="fi fi-rr-list-check"></i> {{ sp.total }} tasks &mdash; {{ sp.completed }} completed &mdash; {{ sp.remaining }} remaining ({{ sp.percent }}%)</span>
+                  </div>
+
+                  <div class="progress-track" style="margin-bottom: 12px;">
+                    <div class="progress-fill" [style.width.%]="sp.percent" [style.background]="sprint.status === 'active' ? '#10b981' : '#06b6d4'"></div>
+                  </div>
+
+                  <!-- Move Backlog Task into Sprint -->
+                  @if (unassignedBacklogOptions().length > 0) {
+                    <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap;">
+                      <div style="flex: 1; min-width: 200px;">
+                        <app-select
+                          [options]="unassignedBacklogOptions()"
+                          [value]="sprintTaskPicker()[sprint.id] || ''"
+                          (valueChange)="setSprintTaskPicker(sprint.id, $event)"
+                          placeholder="Move task from backlog into this sprint..."
+                          [compact]="true"
+                        ></app-select>
+                      </div>
+                      <button class="btn btn-secondary btn-xs" (click)="addPickedTaskToSprint(sprint.id)" [disabled]="!sprintTaskPicker()[sprint.id]">
+                        <i class="fi fi-rr-plus"></i> Add to Sprint
+                      </button>
+                    </div>
+                  }
+
+                  <!-- Sprint Backlog -->
+                  @if (sprintTasks.length === 0) {
+                    <div class="linked-empty">Sprint backlog is empty. Move tasks from the backlog above to plan this iteration.</div>
+                  } @else {
+                    <div class="ms-tasks-list">
+                      @for (t of sprintTasks; track t.id) {
+                        <div class="ms-task-row" (click)="selectedTask.set(t)">
+                          <span class="task-type-tag" [ngClass]="'type-' + t.type">{{ t.type.toUpperCase() }}</span>
+                          <span class="task-key-tag">{{ getTaskKeyStr(t) }}</span>
+                          <span class="ms-task-title" [class.completed-text]="t.completed">{{ t.title }}</span>
+                          <span class="badge-mono">{{ t.status }}</span>
+                          <button class="btn btn-ghost btn-xs text-muted" (click)="removeTaskFromSprint(t.id, $event)" title="Move back to Backlog">
+                            <i class="fi fi-rr-cross-small"></i>
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+
+            <!-- Sprint History (Completed Sprints) -->
+            @if (completedSprints().length > 0) {
+              <div style="margin-top: 20px;">
+                <h3 class="section-subtitle" style="margin-bottom: 10px;">Sprint History</h3>
+                <div class="milestones-list">
+                  @for (sprint of completedSprints(); track sprint.id) {
+                    @let sp = getSprintProgress(sprint.id);
+                    <div class="milestone-card paper-panel" style="border-left-color: #64748b; opacity: 0.9;">
+                      <div class="card-top-row">
+                        <div class="card-title-group">
+                          <h3 class="card-title">{{ sprint.name }}</h3>
+                          <span class="status-pill status-completed">completed</span>
+                        </div>
+                        <div class="card-actions">
+                          <span class="badge-mono text-cyan">{{ sp.completed }}/{{ sp.total }} completed ({{ sp.percent }}%)</span>
+                          <button class="btn btn-ghost btn-xs text-rose" (click)="confirmDeleteSprint(sprint)" title="Delete Sprint">
+                            <i class="fi fi-rr-trash"></i>
+                          </button>
+                        </div>
+                      </div>
+                      @if (sprint.goal) {
+                        <p class="card-desc"><strong>Goal:</strong> {{ sprint.goal }}</p>
+                      }
+                      <div class="card-meta-row">
+                        @if (sprint.start_date || sprint.end_date) {
+                          <span class="meta-chip"><i class="fi fi-rr-calendar"></i> {{ sprint.start_date || '—' }} &rarr; {{ sprint.end_date || '—' }}</span>
+                        }
+                        <span class="meta-chip"><i class="fi fi-rr-checkbox"></i> {{ sp.total }} tasks &mdash; {{ sp.completed }} completed &mdash; {{ sp.remaining }} remaining</span>
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          }
+        </div>
+      }
+
+      <!-- ==================== SPRINT MODAL ==================== -->
+      @if (sprintModalOpen()) {
+        <div class="modal-backdrop" (click)="closeSprintModal()">
+          <div class="modal-dialog paper-panel font-mono" (click)="$event.stopPropagation()">
+            <div class="modal-header">
+              <h3>{{ editingSprint() ? 'Edit Sprint' : 'Create Sprint' }}</h3>
+              <button class="btn btn-ghost btn-xs" (click)="closeSprintModal()"><i class="fi fi-rr-cross"></i></button>
+            </div>
+            <form (ngSubmit)="saveSprint()" class="modal-body">
+              <div class="form-group">
+                <label class="form-label">SPRINT NAME *</label>
+                <input type="text" class="form-input" [(ngModel)]="sprintForm.name" name="sprintName" placeholder="e.g. Sprint 12" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">SPRINT GOAL</label>
+                <textarea class="form-input" rows="2" [(ngModel)]="sprintForm.goal" name="sprintGoal" placeholder="What outcome should the team deliver this sprint?"></textarea>
+              </div>
+              <div class="form-row">
+                <div class="form-group half">
+                  <label class="form-label">START DATE</label>
+                  <app-date-picker [value]="sprintForm.start_date" (valueChange)="sprintForm.start_date = $event" placeholder="Start date..."></app-date-picker>
+                </div>
+                <div class="form-group half">
+                  <label class="form-label">END DATE</label>
+                  <app-date-picker [value]="sprintForm.end_date" (valueChange)="sprintForm.end_date = $event" placeholder="End date..."></app-date-picker>
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-ghost btn-sm" (click)="closeSprintModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm" [disabled]="!sprintForm.name.trim()">
+                  {{ editingSprint() ? 'Save Changes' : 'Create Sprint' }}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      }
+
+      <!-- ==================== END SPRINT & CARRY OVER MODAL ==================== -->
+      @if (endingSprint(); as spToEnd) {
+        @let spProg = getSprintProgress(spToEnd.id);
+        <div class="modal-backdrop" (click)="endingSprint.set(null)">
+          <div class="modal-dialog paper-panel font-mono" (click)="$event.stopPropagation()">
+            <div class="modal-header">
+              <h3>End {{ spToEnd.name }}</h3>
+              <button class="btn btn-ghost btn-xs" (click)="endingSprint.set(null)"><i class="fi fi-rr-cross"></i></button>
+            </div>
+            <div class="modal-body">
+              <p class="card-desc">
+                <strong>{{ spProg.completed }}</strong> of <strong>{{ spProg.total }}</strong> tasks completed.
+                @if (spProg.remaining > 0) {
+                  <span><strong>{{ spProg.remaining }}</strong> unfinished task(s) will be carried over.</span>
+                } @else {
+                  <span>All tasks in this sprint are complete!</span>
+                }
+              </p>
+              @if (spProg.remaining > 0) {
+                <div class="form-group">
+                  <label class="form-label">CARRY UNFINISHED TASKS TO</label>
+                  <app-select [options]="carryOverSprintOptions()" [(value)]="carryOverTargetSprintId" placeholder="Move to Backlog"></app-select>
+                </div>
+              }
+              <div class="modal-footer">
+                <button type="button" class="btn btn-ghost btn-sm" (click)="endingSprint.set(null)">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" (click)="confirmEndSprint()">
+                  <i class="fi fi-rr-check-circle"></i> Complete Sprint
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      }
+
       <!-- ==================== GOAL MODAL ==================== -->
       @if (goalModalOpen()) {
         <div class="modal-backdrop" (click)="closeGoalModal()">
@@ -725,7 +943,7 @@ interface RoadmapQuarterGroup {
       @if (pendingDelete(); as del) {
         <app-confirm-modal
           [isOpen]="true"
-          [title]="del.type === 'goal' ? 'Delete Goal' : 'Delete Milestone'"
+          [title]="del.type === 'goal' ? 'Delete Goal' : del.type === 'milestone' ? 'Delete Milestone' : 'Delete Sprint'"
           [message]="'Are you sure you want to delete &quot;' + del.title + '&quot;? Linked items will be unlinked but not deleted.'"
           confirmText="Delete"
           type="danger"
@@ -1539,7 +1757,21 @@ export class PlanningComponent {
   createTaskMilestoneId = signal<string>('');
   createTaskDefaultType = signal<TaskType>('task');
   selectedTask = signal<Task | null>(null);
-  pendingDelete = signal<{ type: 'goal' | 'milestone'; id: string; title: string } | null>(null);
+  pendingDelete = signal<{ type: 'goal' | 'milestone' | 'sprint'; id: string; title: string } | null>(null);
+
+  // Sprint modals & picker state
+  sprintModalOpen = signal<boolean>(false);
+  editingSprint = signal<ProjectSprint | null>(null);
+  endingSprint = signal<ProjectSprint | null>(null);
+  carryOverTargetSprintId = '';
+  sprintTaskPicker = signal<Record<string, string>>({});
+
+  sprintForm = {
+    name: '',
+    goal: '',
+    start_date: '',
+    end_date: ''
+  };
 
   goalForm = {
     title: '',
@@ -1584,6 +1816,29 @@ export class PlanningComponent {
 
   projectGoals = computed(() => this.planningService.getGoalsForProject(this.activeProjectId()));
   projectMilestones = computed(() => this.planningService.getMilestonesForProject(this.activeProjectId()));
+  projectSprints = computed(() => this.planningService.getSprintsForProject(this.activeProjectId()));
+  openSprints = computed(() =>
+    this.projectSprints()
+      .filter(s => s.status !== 'completed')
+      .sort((a, b) => (a.status === 'active' ? -1 : b.status === 'active' ? 1 : 0))
+  );
+  completedSprints = computed(() => this.projectSprints().filter(s => s.status === 'completed'));
+  unassignedBacklogOptions = computed<SelectOption[]>(() =>
+    this.projectTasks()
+      .filter(t => !t.sprint_id && !t.completed && t.status.toLowerCase() !== 'done')
+      .map(t => ({
+        value: t.id,
+        label: `[${this.getTaskKeyStr(t)}] ${t.title}`
+      }))
+  );
+  carryOverSprintOptions = computed<SelectOption[]>(() => {
+    const endingId = this.endingSprint()?.id;
+    const planned = this.projectSprints().filter(s => s.status === 'planned' && s.id !== endingId);
+    return [
+      { value: '', label: 'Backlog (Unscheduled)' },
+      ...planned.map(s => ({ value: s.id, label: s.name }))
+    ];
+  });
   projectTasks = computed(() => {
     const pid = this.activeProjectId();
     if (!pid) return [];
@@ -1999,11 +2254,119 @@ export class PlanningComponent {
     if (del.type === 'goal') {
       await this.planningService.deleteGoal(del.id);
       this.toastService.success(`Goal "${del.title}" deleted.`);
-    } else {
+    } else if (del.type === 'milestone') {
       await this.planningService.deleteMilestone(del.id);
       this.toastService.success(`Milestone "${del.title}" deleted.`);
+    } else {
+      await this.planningService.deleteSprint(del.id);
+      this.toastService.success(`Sprint "${del.title}" deleted.`);
     }
     this.pendingDelete.set(null);
+  }
+
+  // --- Sprint Actions ---
+
+  getSprintProgress(sprintId: string) {
+    return this.planningService.getSprintProgress(sprintId, this.projectTasks());
+  }
+
+  getTasksForSprint(sprintId: string): Task[] {
+    return this.planningService.getTasksForSprint(sprintId, this.projectTasks());
+  }
+
+  openSprintModal(sprint?: ProjectSprint) {
+    if (sprint) {
+      this.editingSprint.set(sprint);
+      this.sprintForm = {
+        name: sprint.name,
+        goal: sprint.goal || '',
+        start_date: sprint.start_date || '',
+        end_date: sprint.end_date || ''
+      };
+    } else {
+      this.editingSprint.set(null);
+      this.sprintForm = {
+        name: `Sprint ${this.projectSprints().length + 1}`,
+        goal: '',
+        start_date: '',
+        end_date: ''
+      };
+    }
+    this.sprintModalOpen.set(true);
+  }
+
+  closeSprintModal() {
+    this.sprintModalOpen.set(false);
+    this.editingSprint.set(null);
+  }
+
+  async saveSprint() {
+    const name = this.sprintForm.name.trim();
+    if (!name) return;
+    const editing = this.editingSprint();
+    if (editing) {
+      await this.planningService.updateSprint(editing.id, {
+        name,
+        goal: this.sprintForm.goal,
+        start_date: this.sprintForm.start_date || undefined,
+        end_date: this.sprintForm.end_date || undefined
+      });
+      this.toastService.success(`Sprint "${name}" updated.`);
+    } else {
+      await this.planningService.createSprint({
+        project_id: this.activeProjectId(),
+        name,
+        goal: this.sprintForm.goal,
+        start_date: this.sprintForm.start_date || undefined,
+        end_date: this.sprintForm.end_date || undefined
+      });
+      this.toastService.success(`Sprint "${name}" created.`);
+    }
+    this.closeSprintModal();
+  }
+
+  async startSprint(sprint: ProjectSprint) {
+    await this.planningService.startSprint(sprint.id);
+    this.toastService.success(`Started ${sprint.name}!`);
+  }
+
+  openEndSprintModal(sprint: ProjectSprint) {
+    this.carryOverTargetSprintId = '';
+    this.endingSprint.set(sprint);
+  }
+
+  async confirmEndSprint() {
+    const sprint = this.endingSprint();
+    if (!sprint) return;
+    const { carriedCount } = await this.planningService.endSprint(sprint.id, this.carryOverTargetSprintId || null);
+    this.endingSprint.set(null);
+    this.toastService.success(
+      carriedCount > 0
+        ? `Completed ${sprint.name}. Carried over ${carriedCount} unfinished task(s).`
+        : `Completed ${sprint.name}!`
+    );
+  }
+
+  confirmDeleteSprint(sprint: ProjectSprint) {
+    this.pendingDelete.set({ type: 'sprint', id: sprint.id, title: sprint.name });
+  }
+
+  setSprintTaskPicker(sprintId: string, taskId: string) {
+    this.sprintTaskPicker.update(map => ({ ...map, [sprintId]: taskId }));
+  }
+
+  async addPickedTaskToSprint(sprintId: string) {
+    const taskId = this.sprintTaskPicker()[sprintId];
+    if (!taskId) return;
+    await this.planningService.moveTaskToSprint(taskId, sprintId);
+    this.setSprintTaskPicker(sprintId, '');
+    this.toastService.success('Task moved into sprint.');
+  }
+
+  async removeTaskFromSprint(taskId: string, event: Event) {
+    event.stopPropagation();
+    await this.planningService.moveTaskToSprint(taskId, undefined);
+    this.toastService.success('Task moved back to backlog.');
   }
 
   openCreateTaskForMilestone(milestoneId: string, type: TaskType) {

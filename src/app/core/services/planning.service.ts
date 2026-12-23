@@ -6,8 +6,10 @@ import { TaskService } from './task.service';
 import {
   ProjectGoal,
   ProjectMilestone,
+  ProjectSprint,
   GoalStatus,
   MilestoneStatus,
+  SprintStatus,
   Task
 } from '../models/project.model';
 import { isValidUuid } from '../utils/uuid.util';
@@ -15,6 +17,13 @@ import { isValidUuid } from '../utils/uuid.util';
 export interface MilestoneProgress {
   completed: number;
   total: number;
+  percent: number;
+}
+
+export interface SprintProgress {
+  total: number;
+  completed: number;
+  remaining: number;
   percent: number;
 }
 
@@ -32,6 +41,7 @@ export interface GoalProgress {
 export class PlanningService {
   goals = signal<ProjectGoal[]>([]);
   milestones = signal<ProjectMilestone[]>([]);
+  sprints = signal<ProjectSprint[]>([]);
   loading = signal<boolean>(false);
 
   constructor(
@@ -54,6 +64,7 @@ export class PlanningService {
     if (!currentUser?.id) {
       this.goals.set([]);
       this.milestones.set([]);
+      this.sprints.set([]);
       return;
     }
 
@@ -67,6 +78,9 @@ export class PlanningService {
       }
       if (Array.isArray(parsed.milestones)) {
         this.milestones.set(parsed.milestones);
+      }
+      if (Array.isArray(parsed.sprints)) {
+        this.sprints.set(parsed.sprints);
       }
     } catch (e) {
       console.warn('[PlanningService] Failed to parse local planning cache:', e);
@@ -83,7 +97,8 @@ export class PlanningService {
         this.getStorageKey(currentUser.id),
         JSON.stringify({
           goals: this.goals(),
-          milestones: this.milestones()
+          milestones: this.milestones(),
+          sprints: this.sprints()
         })
       );
     } catch (e) {
@@ -103,9 +118,10 @@ export class PlanningService {
     this.loading.set(true);
     try {
       const sb = this.supabaseService.supabase;
-      const [goalsRes, milestonesRes] = await Promise.all([
+      const [goalsRes, milestonesRes, sprintsRes] = await Promise.all([
         sb.from('project_goals').select('*').order('position', { ascending: true }),
-        sb.from('project_milestones').select('*').order('position', { ascending: true })
+        sb.from('project_milestones').select('*').order('position', { ascending: true }),
+        sb.from('project_sprints').select('*').order('created_at', { ascending: false })
       ]);
 
       if (!goalsRes.error && Array.isArray(goalsRes.data)) {
@@ -118,6 +134,12 @@ export class PlanningService {
         this.milestones.set(milestonesRes.data as ProjectMilestone[]);
       } else if (milestonesRes.error) {
         console.warn('[PlanningService] Could not fetch project_milestones:', milestonesRes.error.message);
+      }
+
+      if (!sprintsRes.error && Array.isArray(sprintsRes.data)) {
+        this.sprints.set(sprintsRes.data as ProjectSprint[]);
+      } else if (sprintsRes.error) {
+        console.warn('[PlanningService] Could not fetch project_sprints:', sprintsRes.error.message);
       }
 
       this.saveToStorage();
@@ -535,9 +557,222 @@ export class PlanningService {
     };
   }
 
+  // --- Sprints / Iterations CRUD ---
+
+  async createSprint(data: Partial<ProjectSprint>): Promise<ProjectSprint> {
+    const currentUser = this.authService.user();
+    const projectId =
+      data.project_id ||
+      this.projectService.activeProject()?.id ||
+      this.projectService.projects()[0]?.id ||
+      '';
+
+    const existingCount = this.getSprintsForProject(projectId).length;
+    const now = new Date().toISOString();
+
+    const newSprint: ProjectSprint = {
+      id: crypto.randomUUID(),
+      project_id: projectId,
+      user_id: currentUser?.id,
+      name: (data.name || '').trim() || `Sprint ${existingCount + 1}`,
+      goal: (data.goal || '').trim(),
+      status: (data.status as SprintStatus) || 'planned',
+      start_date: data.start_date || undefined,
+      end_date: data.end_date || undefined,
+      created_at: now,
+      updated_at: now
+    };
+
+    this.sprints.update(list => [newSprint, ...list]);
+    this.saveToStorage();
+    this.projectService.logActivity(projectId, 'Sprint Created', `Created sprint "${newSprint.name}"`);
+
+    if (currentUser?.id && this.supabaseService.isOnline() && this.supabaseService.isConfigured && isValidUuid(projectId)) {
+      try {
+        const payload: any = {
+          ...newSprint,
+          start_date: newSprint.start_date && newSprint.start_date.trim() !== '' ? newSprint.start_date : null,
+          end_date: newSprint.end_date && newSprint.end_date.trim() !== '' ? newSprint.end_date : null
+        };
+        const { error } = await this.supabaseService.supabase
+          .from('project_sprints')
+          .upsert([payload]);
+        if (error) {
+          console.error('[PlanningService] Failed to create sprint in Supabase:', error.message);
+        }
+      } catch (e) {
+        console.error('[PlanningService] Exception creating sprint in Supabase:', e);
+      }
+    }
+
+    return newSprint;
+  }
+
+  async updateSprint(id: string, updates: Partial<ProjectSprint>): Promise<ProjectSprint | null> {
+    const existing = this.sprints().find(s => s.id === id);
+    if (!existing) return null;
+
+    const cleanName = updates.name !== undefined ? updates.name.trim() : existing.name;
+    const updated: ProjectSprint = {
+      ...existing,
+      ...updates,
+      name: cleanName || existing.name,
+      updated_at: new Date().toISOString()
+    };
+
+    this.sprints.update(list => list.map(s => (s.id === id ? updated : s)));
+    this.saveToStorage();
+
+    if (this.supabaseService.isOnline() && this.supabaseService.isConfigured) {
+      try {
+        const payload: any = {
+          name: updated.name,
+          goal: updated.goal,
+          status: updated.status,
+          start_date: updated.start_date && updated.start_date.trim() !== '' ? updated.start_date : null,
+          end_date: updated.end_date && updated.end_date.trim() !== '' ? updated.end_date : null,
+          completed_at: updated.completed_at || null,
+          updated_at: updated.updated_at
+        };
+        const { error } = await this.supabaseService.supabase
+          .from('project_sprints')
+          .update(payload)
+          .eq('id', id);
+        if (error) {
+          console.error('[PlanningService] Failed to update sprint in Supabase:', error.message);
+        }
+      } catch (e) {
+        console.error('[PlanningService] Exception updating sprint in Supabase:', e);
+      }
+    }
+
+    return updated;
+  }
+
+  async startSprint(id: string): Promise<ProjectSprint | null> {
+    const existing = this.sprints().find(s => s.id === id);
+    if (!existing) return null;
+
+    const today = new Date().toISOString().slice(0, 10);
+    const updated = await this.updateSprint(id, {
+      status: 'active',
+      start_date: existing.start_date || today
+    });
+    if (updated) {
+      this.projectService.logActivity(existing.project_id, 'Sprint Started', `Started sprint "${updated.name}"`);
+    }
+    return updated;
+  }
+
+  async endSprint(id: string, carryOverSprintId?: string | null): Promise<{ sprint: ProjectSprint | null; carriedCount: number }> {
+    const existing = this.sprints().find(s => s.id === id);
+    if (!existing) return { sprint: null, carriedCount: 0 };
+
+    const now = new Date().toISOString();
+    const updated = await this.updateSprint(id, {
+      status: 'completed',
+      completed_at: now,
+      end_date: existing.end_date || now.slice(0, 10)
+    });
+
+    let carriedCount = 0;
+    try {
+      const taskService = this.injector?.get(TaskService);
+      if (taskService) {
+        const unfinished = taskService.tasks().filter(
+          t => t.sprint_id === id && !(t.completed || t.status.toLowerCase() === 'done')
+        );
+        const targetSprint = carryOverSprintId || undefined;
+        for (const t of unfinished) {
+          await taskService.updateTask(t.id, { sprint_id: targetSprint });
+          carriedCount++;
+        }
+      }
+    } catch (e) {
+      console.warn('[PlanningService] Error carrying over unfinished sprint tasks:', e);
+    }
+
+    if (updated) {
+      this.projectService.logActivity(
+        existing.project_id,
+        'Sprint Completed',
+        `Ended sprint "${updated.name}" (${carriedCount} unfinished task(s) carried over)`
+      );
+    }
+    return { sprint: updated, carriedCount };
+  }
+
+  async deleteSprint(id: string): Promise<boolean> {
+    const existing = this.sprints().find(s => s.id === id);
+    if (!existing) return false;
+
+    this.sprints.update(list => list.filter(s => s.id !== id));
+    this.saveToStorage();
+    this.projectService.logActivity(existing.project_id, 'Sprint Deleted', `Deleted sprint "${existing.name}"`);
+
+    try {
+      const taskService = this.injector?.get(TaskService);
+      if (taskService) {
+        const linked = taskService.tasks().filter(t => t.sprint_id === id);
+        for (const t of linked) {
+          await taskService.updateTask(t.id, { sprint_id: undefined });
+        }
+      }
+    } catch (e) {
+      console.warn('[PlanningService] Could not unlink tasks from deleted sprint:', e);
+    }
+
+    if (this.supabaseService.isOnline() && this.supabaseService.isConfigured) {
+      try {
+        const { error } = await this.supabaseService.supabase
+          .from('project_sprints')
+          .delete()
+          .eq('id', id);
+        if (error) {
+          console.error('[PlanningService] Failed to delete sprint in Supabase:', error.message);
+        }
+      } catch (e) {
+        console.error('[PlanningService] Exception deleting sprint in Supabase:', e);
+      }
+    }
+
+    return true;
+  }
+
+  async moveTaskToSprint(taskId: string, sprintId?: string): Promise<void> {
+    const taskService = this.injector?.get(TaskService);
+    if (!taskService) return;
+    await taskService.updateTask(taskId, { sprint_id: sprintId || undefined });
+  }
+
+  getSprintsForProject(projectId?: string | null): ProjectSprint[] {
+    if (!projectId) return [];
+    return this.sprints().filter(s => s.project_id === projectId);
+  }
+
+  getSprintById(sprintId?: string | null): ProjectSprint | undefined {
+    if (!sprintId) return undefined;
+    return this.sprints().find(s => s.id === sprintId);
+  }
+
+  getTasksForSprint(sprintId: string, tasksOverride?: Task[]): Task[] {
+    const allTasks = tasksOverride ?? this.getAllTasks();
+    return allTasks.filter(t => t.sprint_id === sprintId);
+  }
+
+  getSprintProgress(sprintId: string, tasksOverride?: Task[]): SprintProgress {
+    const sprintTasks = this.getTasksForSprint(sprintId, tasksOverride);
+    const total = sprintTasks.length;
+    const completed = sprintTasks.filter(t => t.completed || t.status.toLowerCase() === 'done').length;
+    const remaining = Math.max(0, total - completed);
+    const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
+    return { total, completed, remaining, percent };
+  }
+
   deletePlanningForProject(projectId: string) {
     this.goals.update(list => list.filter(g => g.project_id !== projectId));
     this.milestones.update(list => list.filter(m => m.project_id !== projectId));
+    this.sprints.update(list => list.filter(s => s.project_id !== projectId));
     this.saveToStorage();
   }
 
@@ -548,5 +783,6 @@ export class PlanningService {
     }
     this.goals.set([]);
     this.milestones.set([]);
+    this.sprints.set([]);
   }
 }

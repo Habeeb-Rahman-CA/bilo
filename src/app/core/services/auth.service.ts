@@ -410,6 +410,7 @@ export class AuthService implements OnDestroy {
           sb.from('project_activities').delete().eq('user_id', uid),
           sb.from('project_milestones').delete().eq('user_id', uid),
           sb.from('project_goals').delete().eq('user_id', uid),
+          sb.from('project_sprints').delete().eq('user_id', uid),
           sb.from('workflows').delete().eq('user_id', uid),
           sb.from('projects').delete().eq('user_id', uid)
         ]);

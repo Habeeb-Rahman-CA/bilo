@@ -96,6 +96,13 @@ import { getTaskKey } from '../../core/utils/task-key.util';
               </div>
             }
 
+            @if (sprintOptions.length > 1) {
+              <div class="form-group">
+                <label class="form-label">SPRINT / ITERATION</label>
+                <app-select [options]="sprintOptions" [(value)]="sprintId" placeholder="Select sprint..."></app-select>
+              </div>
+            }
+
             <!-- Priority & Status Row -->
             @if (isEditMode) {
               <div class="form-row">
@@ -597,6 +604,7 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
   @Input() taskToEdit: Task | null = null;
   @Input() defaultProjectId: string = '';
   @Input() defaultMilestoneId: string = '';
+  @Input() defaultSprintId: string = '';
   @Input() defaultType?: TaskType;
   @Input() defaultStatus: string = '';
   @Input() defaultDueDate: string = '';
@@ -611,6 +619,7 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
   type: TaskType = 'task';
   parentId = '';
   milestoneId = '';
+  sprintId = '';
   status: string = '';
   priority: TaskPriority = 'medium';
   severity: TaskSeverity | '' = '';
@@ -670,6 +679,23 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
 
   getTaskKeyStr(t: Task): string {
     return getTaskKey(t, this.projectService.projects(), this.taskService.tasks());
+  }
+
+  get sprintOptions(): SelectOption[] {
+    if (!this.planningService) return [];
+    const sprints = this.planningService.getSprintsForProject(this.projectId)
+      .filter(s => s.status !== 'completed');
+    const options: SelectOption[] = [
+      { value: '', label: 'Backlog (No Sprint)', icon: 'fi fi-rr-cross-small' }
+    ];
+    sprints.forEach(s => {
+      options.push({
+        value: s.id,
+        label: s.status === 'active' ? `${s.name} (Active)` : s.name,
+        icon: 'fi fi-rr-refresh text-cyan'
+      });
+    });
+    return options;
   }
 
   get milestoneOptions(): SelectOption[] {
@@ -841,6 +867,7 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
       this.type = this.taskToEdit.type || 'task';
       this.parentId = this.taskToEdit.parent_id || '';
       this.milestoneId = this.taskToEdit.milestone_id || '';
+      this.sprintId = this.taskToEdit.sprint_id || '';
       this.status = this.taskToEdit.status || '';
       this.priority = this.taskToEdit.priority || 'medium';
       this.severity = this.taskToEdit.severity || '';
@@ -864,6 +891,9 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
       this.reproducibility = '';
       if (this.defaultMilestoneId) {
         this.milestoneId = this.defaultMilestoneId;
+      }
+      if (this.defaultSprintId) {
+        this.sprintId = this.defaultSprintId;
       }
       if (this.defaultType) {
         this.type = this.defaultType;
@@ -1062,7 +1092,8 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
           labels: parsedLabels,
           attachments: this.attachments(),
           parent_id: this.parentId || undefined,
-          milestone_id: this.milestoneId || undefined
+          milestone_id: this.milestoneId || undefined,
+          sprint_id: this.sprintId || undefined
         },
         this.initialUpdatedAt
       );
@@ -1088,7 +1119,8 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
         labels: parsedLabels,
         attachments: this.attachments(),
         parent_id: this.parentId || undefined,
-        milestone_id: this.milestoneId || undefined
+        milestone_id: this.milestoneId || undefined,
+        sprint_id: this.sprintId || undefined
       });
       resTask = created;
       if (created) {

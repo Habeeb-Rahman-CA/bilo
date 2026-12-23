@@ -162,4 +162,38 @@ describe('PlanningService', () => {
     expect(onlineSb.supabase.from).toHaveBeenCalledWith('project_milestones');
     expect(onlineSb.chain.upsert).toHaveBeenCalled();
   });
+
+  it('should create, start, track progress, and end a sprint carrying over unfinished tasks', async () => {
+    const updateTaskSpy = vi.fn(async (id: string, updates: Partial<Task>) => {
+      mockTasks = mockTasks.map(t => (t.id === id ? { ...t, ...updates } : t));
+    });
+    mockInjector.get = vi.fn(() => ({
+      tasks: () => mockTasks,
+      updateTask: updateTaskSpy
+    }));
+
+    const sprint1 = await service.createSprint({
+      name: 'Sprint 12',
+      goal: 'Ship planning features',
+      start_date: '2026-09-21',
+      end_date: '2026-10-04'
+    });
+    const sprint2 = await service.createSprint({ name: 'Sprint 13' });
+
+    await service.startSprint(sprint1.id);
+    expect(service.getSprintById(sprint1.id)?.status).toBe('active');
+
+    mockTasks = [
+      { id: 't1', project_id: projId, sprint_id: sprint1.id, title: 'Done task', type: 'task', status: 'Done', priority: 'medium', position: 0, is_next: false, completed: true, created_at: '', updated_at: '' },
+      { id: 't2', project_id: projId, sprint_id: sprint1.id, title: 'Open task', type: 'task', status: 'In Progress', priority: 'high', position: 1, is_next: false, completed: false, created_at: '', updated_at: '' }
+    ];
+
+    const prog = service.getSprintProgress(sprint1.id);
+    expect(prog).toEqual({ total: 2, completed: 1, remaining: 1, percent: 50 });
+
+    const { sprint, carriedCount } = await service.endSprint(sprint1.id, sprint2.id);
+    expect(sprint?.status).toBe('completed');
+    expect(carriedCount).toBe(1);
+    expect(updateTaskSpy).toHaveBeenCalledWith('t2', { sprint_id: sprint2.id });
+  });
 });

@@ -755,6 +755,18 @@ import { LazyImageDirective } from '../directives/lazy-image.directive';
                 </div>
               }
 
+              @if (sprintOptions.length > 1) {
+                <div class="meta-group">
+                  <label class="meta-label">Sprint</label>
+                  <app-select
+                    [options]="sprintOptions"
+                    [value]="task.sprint_id || ''"
+                    (valueChange)="updateSprint($event)"
+                    placeholder="Select sprint..."
+                  ></app-select>
+                </div>
+              }
+
               <div class="meta-group">
                 <label class="meta-label">Priority</label>
                 <app-select
@@ -2249,6 +2261,28 @@ export class TaskDetailModalComponent implements OnInit, OnDestroy {
     this.refreshHistory();
     this.loadComments(1, false);
     this.selectTask.emit(targetTask);
+  }
+
+  get sprintOptions(): SelectOption[] {
+    if (!this.task || !this.planningService) return [];
+    const sprints = this.planningService.getSprintsForProject(this.task.project_id)
+      .filter(s => s.status !== 'completed' || s.id === this.task.sprint_id);
+    const options: SelectOption[] = [
+      { value: '', label: 'Backlog (No Sprint)', icon: 'fi fi-rr-cross-small' }
+    ];
+    sprints.forEach(s => {
+      options.push({
+        value: s.id,
+        label: s.status === 'active' ? `${s.name} (Active)` : s.name,
+        icon: 'fi fi-rr-refresh text-cyan'
+      });
+    });
+    return options;
+  }
+
+  async updateSprint(newSprintId: string) {
+    const sprintValue = newSprintId || undefined;
+    await this.safeUpdateTask({ sprint_id: sprintValue });
   }
 
   get milestoneOptions(): SelectOption[] {
