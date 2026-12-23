@@ -283,11 +283,19 @@ import { LazyImageDirective } from '../directives/lazy-image.directive';
                 <div class="section-heading-row">
                   <h4 class="section-heading">
                     <i class="fi fi-rr-diagram-sub"></i> Child Tasks & Sub-Items
-                    @if (childTasks().length > 0) {
-                      <span class="attachment-count-badge font-mono">{{ childTasks().length }}</span>
+                    @if (subtaskProgress().total > 0) {
+                      <span class="attachment-count-badge font-mono">
+                        {{ subtaskProgress().completed }}/{{ subtaskProgress().total }} subtasks completed ({{ subtaskProgress().percent }}%)
+                      </span>
                     }
                   </h4>
                 </div>
+
+                @if (subtaskProgress().total > 0) {
+                  <div class="subtask-progress-track" style="height: 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.2); overflow: hidden; margin: 6px 0 10px;">
+                    <div [style.width.%]="subtaskProgress().percent" style="height: 100%; background: var(--accent-cyan, #06b6d4); transition: width 0.25s ease;"></div>
+                  </div>
+                }
 
                 @if (childTasks().length > 0) {
                   <div class="child-tasks-list font-mono">
@@ -2099,6 +2107,12 @@ export class TaskDetailModalComponent implements OnInit, OnDestroy {
     const taskId = this.task?.id;
     if (!taskId) return [];
     return this.taskService.tasks().filter(t => t.parent_id === taskId);
+  });
+
+  subtaskProgress = computed(() => {
+    const taskId = this.task?.id;
+    if (!taskId) return { completed: 0, total: 0, percent: 0 };
+    return this.taskService.getSubtaskProgress(taskId);
   });
 
   get parentOptions(): SelectOption[] {

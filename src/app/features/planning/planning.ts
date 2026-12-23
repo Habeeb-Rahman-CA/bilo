@@ -519,7 +519,7 @@ interface RoadmapQuarterGroup {
             <div class="epics-list">
               @for (epic of projectEpics(); track epic.id) {
                 @let children = getChildTasks(epic.id);
-                @let epicPct = getEpicProgressPercent(epic, children);
+                @let epicSubProg = getEpicSubtaskProgress(epic);
                 @let ms = getMilestoneById(epic.milestone_id);
                 @let goal = ms ? getGoalById(ms.goal_id) : undefined;
                 <div class="epic-card paper-panel">
@@ -541,25 +541,48 @@ interface RoadmapQuarterGroup {
                         </span>
                       }
                       <span class="badge-mono">{{ epic.status }}</span>
-                      <span class="badge-mono text-cyan">{{ epicPct }}%</span>
+                      @if (epicSubProg.total > 0) {
+                        <span class="badge-mono text-cyan">{{ epicSubProg.completed }}/{{ epicSubProg.total }} subtasks completed ({{ epicSubProg.percent }}%)</span>
+                      } @else {
+                        <span class="badge-mono text-cyan">{{ epicSubProg.percent }}%</span>
+                      }
                     </div>
                   </div>
 
                   <div class="progress-track" style="margin: 10px 0 12px;">
-                    <div class="progress-fill" [style.width.%]="epicPct" style="background: var(--accent-cyan, #06b6d4);"></div>
+                    <div class="progress-fill" [style.width.%]="epicSubProg.percent" style="background: var(--accent-cyan, #06b6d4);"></div>
                   </div>
 
                   @if (children.length === 0) {
-                    <div class="linked-empty">No child stories or tasks linked to this epic yet.</div>
+                    <div class="linked-empty">No child stories or subtasks linked to this epic yet.</div>
                   } @else {
                     <div class="ms-tasks-list">
                       @for (child of children; track child.id) {
+                        @let grandChildren = getChildTasks(child.id);
+                        @let childSubProg = getSubtaskProgress(child.id);
                         <div class="ms-task-row" (click)="selectedTask.set(child)">
+                          <span class="tree-branch">├──</span>
                           <span class="task-type-tag" [ngClass]="'type-' + child.type">{{ child.type.toUpperCase() }}</span>
                           <span class="task-key-tag">{{ getTaskKeyStr(child) }}</span>
                           <span class="ms-task-title" [class.completed-text]="child.completed">{{ child.title }}</span>
+                          @if (childSubProg.total > 0) {
+                            <span class="badge-mono text-cyan">{{ childSubProg.completed }}/{{ childSubProg.total }} subtasks</span>
+                          }
                           <span class="badge-mono">{{ child.status }}</span>
                         </div>
+                        @if (grandChildren.length > 0) {
+                          <div class="subtask-indent-list">
+                            @for (sub of grandChildren; track sub.id) {
+                              <div class="ms-task-row subtask-leaf-row" (click)="selectedTask.set(sub)">
+                                <span class="tree-branch">└──</span>
+                                <span class="task-type-tag" [ngClass]="'type-' + sub.type">{{ sub.type.toUpperCase() }}</span>
+                                <span class="task-key-tag">{{ getTaskKeyStr(sub) }}</span>
+                                <span class="ms-task-title" [class.completed-text]="sub.completed">{{ sub.title }}</span>
+                                <span class="badge-mono">{{ sub.status }}</span>
+                              </div>
+                            }
+                          </div>
+                        }
                       }
                     </div>
                   }
@@ -1038,6 +1061,27 @@ interface RoadmapQuarterGroup {
       gap: 4px;
       border-top: 1px dashed var(--border-color);
       padding-top: 8px;
+    }
+
+    .tree-branch {
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .subtask-indent-list {
+      padding-left: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      border-left: 1px dashed var(--border-color);
+      margin-left: 10px;
+    }
+
+    .subtask-leaf-row {
+      padding-top: 4px;
+      padding-bottom: 4px;
     }
 
     .task-type-tag {
@@ -1764,12 +1808,21 @@ export class PlanningComponent {
     return this.projectTasks().filter(t => t.parent_id === epicId);
   }
 
-  getEpicProgressPercent(epic: Task, children: Task[]): number {
-    if (children.length === 0) {
-      return epic.completed || epic.status.toLowerCase() === 'done' ? 100 : 0;
+  getSubtaskProgress(taskId: string) {
+    return this.taskService.getSubtaskProgress(taskId, this.projectTasks());
+  }
+
+  getEpicSubtaskProgress(epic: Task): { completed: number; total: number; percent: number } {
+    const subProg = this.taskService.getSubtaskProgress(epic.id, this.projectTasks());
+    if (subProg.total === 0) {
+      const done = epic.completed || epic.status.toLowerCase() === 'done';
+      return { completed: 0, total: 0, percent: done ? 100 : 0 };
     }
-    const done = children.filter(c => c.completed || c.status.toLowerCase() === 'done').length;
-    return Math.round((done / children.length) * 100);
+    return subProg;
+  }
+
+  getEpicProgressPercent(epic: Task, _children?: Task[]): number {
+    return this.getEpicSubtaskProgress(epic).percent;
   }
 
   getTaskKeyStr(t: Task): string {

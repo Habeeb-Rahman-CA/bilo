@@ -107,8 +107,12 @@ create policy "Project members can delete project milestones"
         or user_id = auth.uid()
     );
 
--- 3. Link Tasks & Epics to Milestones
+-- 3. Link Tasks & Epics to Milestones and Parent Tasks (Epic -> Story -> Subtask)
 alter table public.tasks
     add column if not exists milestone_id uuid references public.project_milestones(id) on delete set null;
 
+alter table public.tasks
+    add column if not exists parent_id uuid references public.tasks(id) on delete set null;
+
 create index if not exists idx_tasks_milestone_id on public.tasks(milestone_id);
+create index if not exists idx_tasks_parent_id on public.tasks(parent_id);

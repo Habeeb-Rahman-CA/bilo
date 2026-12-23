@@ -271,10 +271,12 @@ create table public.tasks (
     id uuid primary key default uuid_generate_v4(),
     project_id uuid references public.projects(id) on delete cascade not null,
     workflow_id uuid references public.workflows(id) on delete set null,
+    milestone_id uuid references public.project_milestones(id) on delete set null,
+    parent_id uuid references public.tasks(id) on delete set null, -- Epic -> Story -> Subtask hierarchy
     user_id uuid references auth.users(id) on delete cascade not null,
     title text not null,
     description text,
-    type text not null default 'task',
+    type text not null default 'task', -- epic, story, task, bug
     priority text not null default 'medium',
     labels text[],
     attachments text[],

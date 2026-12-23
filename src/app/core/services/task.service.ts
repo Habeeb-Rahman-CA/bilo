@@ -642,6 +642,40 @@ export class TaskService {
     return this.tasks().filter(t => t.parent_id === taskId);
   }
 
+  getDescendantTasks(taskId: string, tasksOverride?: Task[]): Task[] {
+    if (!taskId) return [];
+    const allTasks = tasksOverride ?? this.tasks();
+    const visited = new Set<string>([taskId]);
+    const descendants: Task[] = [];
+    const queue: string[] = [taskId];
+
+    while (queue.length > 0) {
+      const currentId = queue.shift()!;
+      for (const t of allTasks) {
+        if (t.parent_id === currentId && !visited.has(t.id)) {
+          visited.add(t.id);
+          descendants.push(t);
+          queue.push(t.id);
+        }
+      }
+    }
+    return descendants;
+  }
+
+  getSubtaskProgress(taskId: string, tasksOverride?: Task[]): { completed: number; total: number; percent: number } {
+    const descendants = this.getDescendantTasks(taskId, tasksOverride);
+    const total = descendants.length;
+    if (total === 0) {
+      return { completed: 0, total: 0, percent: 0 };
+    }
+    const completed = descendants.filter(t => t.completed || t.status.toLowerCase() === 'done').length;
+    return {
+      completed,
+      total,
+      percent: Math.round((completed / total) * 100)
+    };
+  }
+
   getValidParentOptions(projectTasks: Task[], currentTaskType: TaskType, currentTaskId?: string): Task[] {
     const candidateTasks = projectTasks.filter(t => t.id !== currentTaskId);
     switch (currentTaskType) {
@@ -650,9 +684,9 @@ export class TaskService {
       case 'story':
         return candidateTasks.filter(t => t.type === 'epic');
       case 'task':
-        return candidateTasks.filter(t => t.type === 'story');
+        return candidateTasks.filter(t => t.type === 'story' || t.type === 'epic');
       case 'bug':
-        return candidateTasks.filter(t => t.type === 'story' || t.type === 'task');
+        return candidateTasks.filter(t => t.type === 'story' || t.type === 'task' || t.type === 'epic');
       default:
         return [];
     }

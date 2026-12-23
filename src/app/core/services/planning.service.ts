@@ -461,18 +461,23 @@ export class PlanningService {
   getTasksForMilestone(milestoneId: string, tasksOverride?: Task[]): Task[] {
     const allTasks = tasksOverride ?? this.getAllTasks();
     const direct = allTasks.filter(t => t.milestone_id === milestoneId);
-    const directEpicIds = new Set(direct.filter(t => t.type === 'epic').map(t => t.id));
 
     const resultMap = new Map<string, Task>();
-    direct.forEach(t => resultMap.set(t.id, t));
+    const queue: string[] = [];
+    direct.forEach(t => {
+      resultMap.set(t.id, t);
+      queue.push(t.id);
+    });
 
-    // Include child stories/tasks of epics linked to this milestone
-    if (directEpicIds.size > 0) {
-      allTasks.forEach(t => {
-        if (t.parent_id && directEpicIds.has(t.parent_id) && !resultMap.has(t.id)) {
+    // Recursively include child stories and subtasks of linked epics/stories
+    while (queue.length > 0) {
+      const parentId = queue.shift()!;
+      for (const t of allTasks) {
+        if (t.parent_id === parentId && !resultMap.has(t.id)) {
           resultMap.set(t.id, t);
+          queue.push(t.id);
         }
-      });
+      }
     }
 
     return Array.from(resultMap.values());
