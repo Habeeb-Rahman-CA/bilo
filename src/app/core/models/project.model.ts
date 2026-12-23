@@ -3,6 +3,12 @@ export type RecurrenceRule = 'none' | 'daily' | 'weekly' | 'monthly' | 'custom';
 export type RecurrenceUnit = 'days' | 'weeks' | 'months';
 export type TaskRelationType = 'blocks' | 'blocked_by' | 'depends_on' | 'related_to' | 'duplicate_of';
 
+export interface AcceptanceCriterion {
+  id: string;
+  text: string;
+  completed: boolean;
+}
+
 export interface TaskDependency {
   id: string;
   project_id: string;
@@ -173,6 +179,7 @@ export interface Task {
   recurrence_unit?: RecurrenceUnit;
   recurrence_end_date?: string;
   custom_field_values?: Record<string, any>;
+  acceptance_criteria?: AcceptanceCriterion[];
   created_at: string;
   updated_at: string;
 }

@@ -9,7 +9,7 @@ import { TimeTrackerService } from '../../core/services/time-tracker.service';
 import { TaskShareService } from '../../core/services/task-share.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ProgressService } from '../../core/services/progress.service';
-import { Task, TaskComment, TaskStatusHistory, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, TaskRelationType, RecurrenceRule, RecurrenceUnit, CustomFieldDefinition, Workflow } from '../../core/models/project.model';
+import { Task, TaskComment, TaskStatusHistory, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, TaskRelationType, RecurrenceRule, RecurrenceUnit, CustomFieldDefinition, AcceptanceCriterion, Workflow } from '../../core/models/project.model';
 import { formatRecurrenceLabel } from '../../core/utils/recurrence.util';
 import { getTaskKey } from '../../core/utils/task-key.util';
 import { sanitizeLabels } from '../../core/utils/label.util';
@@ -278,6 +278,64 @@ import { LazyImageDirective } from '../directives/lazy-image.directive';
                     <span>No image attachments. Click to add image attachment.</span>
                   </div>
                 }
+              </div>
+
+              <!-- Structured Acceptance Criteria Box -->
+              <div class="sub-items-box paper-panel font-mono">
+                <div class="section-heading-row" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                  <h4 class="section-heading">
+                    <i class="fi fi-rr-list-check text-emerald"></i> Acceptance Criteria
+                    @if (acceptanceCriteriaProgress().total > 0) {
+                      <span class="attachment-count-badge">
+                        {{ acceptanceCriteriaProgress().completed }}/{{ acceptanceCriteriaProgress().total }} passed ({{ acceptanceCriteriaProgress().percent }}%)
+                      </span>
+                    }
+                  </h4>
+                </div>
+
+                @if (acceptanceCriteriaProgress().total > 0) {
+                  <div style="height: 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.2); overflow: hidden; margin: 6px 0 10px;">
+                    <div
+                      [style.width.%]="acceptanceCriteriaProgress().percent"
+                      style="height: 100%; background: #10b981; transition: width 0.25s ease;"
+                    ></div>
+                  </div>
+                }
+
+                @if ((task.acceptance_criteria || []).length > 0) {
+                  <div style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px;">
+                    @for (ac of task.acceptance_criteria || []; track ac.id) {
+                      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.78rem;">
+                        <label style="display: flex; align-items: center; gap: 8px; flex: 1; cursor: pointer;">
+                          <input type="checkbox" [checked]="ac.completed" (change)="toggleAcceptanceCriterion(ac.id)" />
+                          <span [style.text-decoration]="ac.completed ? 'line-through' : 'none'" [style.opacity]="ac.completed ? 0.65 : 1">{{ ac.text }}</span>
+                        </label>
+                        <button type="button" class="btn btn-ghost btn-xs text-rose" (click)="removeAcceptanceCriterion(ac.id)" title="Remove criterion">
+                          <i class="fi fi-rr-cross-small"></i>
+                        </button>
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <div class="empty-attachments font-mono text-muted" style="padding: 0.5rem 0.75rem;">
+                    <i class="fi fi-rr-list-check text-subtle"></i>
+                    <span>No acceptance criteria defined yet.</span>
+                  </div>
+                }
+
+                <div style="display: flex; gap: 6px; align-items: center; margin-top: 8px;">
+                  <input
+                    type="text"
+                    class="form-input"
+                    style="padding: 5px 8px; font-size: 0.78rem; flex: 1;"
+                    [(ngModel)]="newAcceptanceCriterionText"
+                    placeholder="Add acceptance criterion (e.g. Session survives refresh)..."
+                    (keydown.enter)="$event.preventDefault(); addAcceptanceCriterion()"
+                  />
+                  <button type="button" class="btn btn-secondary btn-xs" (click)="addAcceptanceCriterion()" [disabled]="!newAcceptanceCriterionText.trim()">
+                    <i class="fi fi-rr-plus"></i> Add
+                  </button>
+                </div>
               </div>
 
               <!-- Sub-Items / Child Tasks Box -->
@@ -2586,6 +2644,41 @@ export class TaskDetailModalComponent implements OnInit, OnDestroy {
   async updateCustomFieldValue(fieldId: string, value: any) {
     const nextValues = { ...(this.task?.custom_field_values || {}), [fieldId]: value };
     await this.safeUpdateTask({ custom_field_values: nextValues });
+  }
+
+  // --- Structured Acceptance Criteria ---
+
+  newAcceptanceCriterionText = '';
+
+  acceptanceCriteriaProgress(): { completed: number; total: number; percent: number } {
+    const list = this.task?.acceptance_criteria || [];
+    const total = list.length;
+    if (total === 0) return { completed: 0, total: 0, percent: 0 };
+    const completed = list.filter(c => c.completed).length;
+    return { completed, total, percent: Math.round((completed / total) * 100) };
+  }
+
+  async addAcceptanceCriterion() {
+    const text = this.newAcceptanceCriterionText.trim();
+    if (!text) return;
+    const next: AcceptanceCriterion[] = [
+      ...(this.task?.acceptance_criteria || []),
+      { id: crypto.randomUUID(), text, completed: false }
+    ];
+    this.newAcceptanceCriterionText = '';
+    await this.safeUpdateTask({ acceptance_criteria: next });
+  }
+
+  async toggleAcceptanceCriterion(id: string) {
+    const next = (this.task?.acceptance_criteria || []).map(c =>
+      c.id === id ? { ...c, completed: !c.completed } : c
+    );
+    await this.safeUpdateTask({ acceptance_criteria: next });
+  }
+
+  async removeAcceptanceCriterion(id: string) {
+    const next = (this.task?.acceptance_criteria || []).filter(c => c.id !== id);
+    await this.safeUpdateTask({ acceptance_criteria: next });
   }
 
   get parentOptions(): SelectOption[] {

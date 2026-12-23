@@ -3,7 +3,7 @@
    Provides App Shell Cache & Network-First / Stale-While-Revalidate Caching
    ========================================================================== */
 
-const CACHE_NAME = 'bilo-pwa-v2.0.10';
+const CACHE_NAME = 'bilo-pwa-v2.0.11';
 
 const STATIC_ASSETS = [
   '/',

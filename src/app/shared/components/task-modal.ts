@@ -6,7 +6,7 @@ import { ProjectService } from '../../core/services/project.service';
 import { WorkflowService } from '../../core/services/workflow.service';
 import { PlanningService } from '../../core/services/planning.service';
 import { TaskShareService } from '../../core/services/task-share.service';
-import { Task, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, RecurrenceRule, RecurrenceUnit, CustomFieldDefinition, Workflow } from '../../core/models/project.model';
+import { Task, TaskPriority, TaskSeverity, TaskReproducibility, TaskType, RecurrenceRule, RecurrenceUnit, CustomFieldDefinition, AcceptanceCriterion, Workflow } from '../../core/models/project.model';
 import { DatePickerComponent } from './date-picker';
 import { SelectComponent, SelectOption } from './select';
 import { RichEditorComponent } from './rich-editor';
@@ -356,6 +356,39 @@ import { getTaskKey } from '../../core/utils/task-key.util';
                 [(value)]="description"
                 placeholder="Acceptance criteria, headers, bullet points, technical notes..."
               ></app-rich-editor>
+            </div>
+
+            <!-- Structured Acceptance Criteria -->
+            <div class="form-group">
+              <label class="form-label">ACCEPTANCE CRITERIA ({{ acceptanceCriteria.length }})</label>
+              <div style="display: flex; gap: 6px; margin-bottom: 8px;">
+                <input
+                  type="text"
+                  class="form-input"
+                  [(ngModel)]="newCriterionText"
+                  name="newCriterionText"
+                  placeholder="e.g. User can login with email..."
+                  (keydown.enter)="$event.preventDefault(); addCriterion()"
+                />
+                <button type="button" class="btn btn-secondary btn-xs" (click)="addCriterion()" [disabled]="!newCriterionText.trim()">
+                  <i class="fi fi-rr-plus"></i> Add
+                </button>
+              </div>
+              @if (acceptanceCriteria.length > 0) {
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                  @for (ac of acceptanceCriteria; track ac.id) {
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.78rem;">
+                      <label style="display: flex; align-items: center; gap: 8px; flex: 1; cursor: pointer;">
+                        <input type="checkbox" [(ngModel)]="ac.completed" [name]="'ac_' + ac.id" />
+                        <span [style.text-decoration]="ac.completed ? 'line-through' : 'none'" [style.opacity]="ac.completed ? 0.65 : 1">{{ ac.text }}</span>
+                      </label>
+                      <button type="button" class="btn btn-ghost btn-xs text-rose" (click)="removeCriterion(ac.id)" title="Remove criterion">
+                        <i class="fi fi-rr-cross-small"></i>
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
             </div>
 
             <!-- Attachments Section (Image Only) -->
@@ -804,7 +837,23 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
   recurrenceUnit: RecurrenceUnit = 'weeks';
   recurrenceEndDate = '';
   customFieldValues: Record<string, any> = {};
+  acceptanceCriteria: AcceptanceCriterion[] = [];
+  newCriterionText = '';
   labelsInput = '';
+
+  addCriterion() {
+    const text = this.newCriterionText.trim();
+    if (!text) return;
+    this.acceptanceCriteria = [
+      ...this.acceptanceCriteria,
+      { id: crypto.randomUUID(), text, completed: false }
+    ];
+    this.newCriterionText = '';
+  }
+
+  removeCriterion(id: string) {
+    this.acceptanceCriteria = this.acceptanceCriteria.filter(c => c.id !== id);
+  }
   readonly Number = Number;
   readonly taskTemplates = BUILTIN_TASK_TEMPLATES;
   appliedTemplateId: string = '';
@@ -1119,6 +1168,9 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
       this.recurrenceUnit = this.taskToEdit.recurrence_unit || 'weeks';
       this.recurrenceEndDate = this.taskToEdit.recurrence_end_date || '';
       this.customFieldValues = this.taskToEdit.custom_field_values ? { ...this.taskToEdit.custom_field_values } : {};
+      this.acceptanceCriteria = Array.isArray(this.taskToEdit.acceptance_criteria)
+        ? this.taskToEdit.acceptance_criteria.map(c => ({ ...c }))
+        : [];
       this.labelsInput = (this.taskToEdit.labels || []).join(', ');
       if (this.taskToEdit.attachments && Array.isArray(this.taskToEdit.attachments)) {
         this.attachments.set([...this.taskToEdit.attachments]);
@@ -1346,7 +1398,8 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
           recurrence_interval: this.recurrenceRule === 'custom' ? Math.max(1, Number(this.recurrenceInterval) || 1) : 1,
           recurrence_unit: this.recurrenceRule === 'custom' ? this.recurrenceUnit : undefined,
           recurrence_end_date: this.recurrenceRule !== 'none' && this.recurrenceEndDate ? this.recurrenceEndDate : undefined,
-          custom_field_values: Object.keys(this.customFieldValues).length > 0 ? { ...this.customFieldValues } : undefined
+          custom_field_values: Object.keys(this.customFieldValues).length > 0 ? { ...this.customFieldValues } : undefined,
+          acceptance_criteria: this.acceptanceCriteria.map(c => ({ ...c }))
         },
         this.initialUpdatedAt
       );
@@ -1382,7 +1435,8 @@ export class TaskModalComponent implements OnInit, AfterViewInit, OnDestroy {
         recurrence_interval: this.recurrenceRule === 'custom' ? Math.max(1, Number(this.recurrenceInterval) || 1) : 1,
         recurrence_unit: this.recurrenceRule === 'custom' ? this.recurrenceUnit : undefined,
         recurrence_end_date: this.recurrenceRule !== 'none' && this.recurrenceEndDate ? this.recurrenceEndDate : undefined,
-        custom_field_values: Object.keys(this.customFieldValues).length > 0 ? { ...this.customFieldValues } : undefined
+        custom_field_values: Object.keys(this.customFieldValues).length > 0 ? { ...this.customFieldValues } : undefined,
+        acceptance_criteria: this.acceptanceCriteria.map(c => ({ ...c }))
       });
       resTask = created;
       if (created) {
