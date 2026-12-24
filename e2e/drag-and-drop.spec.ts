@@ -4,7 +4,7 @@ import { setupAuthenticatedSession, mockInitialTasks } from './helpers/test-setu
 test.describe('Kanban Board Drag-and-Drop E2E', () => {
   test.beforeEach(async ({ page }) => {
     // Reset seed tasks before each test so tests are isolated and independent
-    await setupAuthenticatedSession(page, mockInitialTasks, '03 TASKS');
+    await setupAuthenticatedSession(page, mockInitialTasks, '04 TASKS');
     await page.goto('/#tasks');
   });
 

@@ -306,21 +306,28 @@ export class WebhookService {
 
     try {
       if (typeof fetch === 'function') {
-        const res = await fetch(hook.url, {
-          method: 'POST',
-          headers,
-          body
-        });
-        statusCode = res.status;
-        success = res.ok;
-        if (!res.ok) {
-          errorMessage = `HTTP ${res.status}`;
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 10000) : null;
+        try {
+          const res = await fetch(hook.url, {
+            method: 'POST',
+            headers,
+            body,
+            ...(controller ? { signal: controller.signal } : {})
+          });
+          statusCode = res.status;
+          success = res.ok;
+          if (!res.ok) {
+            errorMessage = `HTTP ${res.status}`;
+          }
+        } finally {
+          if (timeoutId !== null) clearTimeout(timeoutId);
         }
       } else {
         errorMessage = 'Fetch API unavailable';
       }
     } catch (e: any) {
-      errorMessage = e?.message || 'Network or CORS error';
+      errorMessage = e?.name === 'AbortError' ? 'Request timed out (10s)' : (e?.message || 'Network or CORS error');
     }
 
     const delivery: WebhookDelivery = {

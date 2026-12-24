@@ -49,7 +49,7 @@ import { SelectComponent, SelectOption } from '../../shared/components/ui/select
       <!-- 1. Standalone Top Header Bar -->
       <div class="view-header-strip paper-panel">
         <div class="view-header-left">
-          <span class="badge-mono">03 BOARD • {{ activeColumns().length }} COLUMNS</span>
+          <span class="badge-mono">04 BOARD • {{ activeColumns().length }} COLUMNS</span>
           <h2 class="view-header-title">Kanban Board</h2>
         </div>
 
@@ -184,8 +184,8 @@ import { SelectComponent, SelectOption } from '../../shared/components/ui/select
         <div class="empty-board paper-panel font-mono">
           <i class="fi fi-rr-folder-open empty-board-icon"></i>
           <h3>No Status Workflow Configured</h3>
-          <p>Configure status columns for this project in the <strong>06 SETTINGS</strong> workspace.</p>
-          <button class="btn btn-secondary btn-sm" (click)="workspaceService.setWorkspace('06 SETTINGS')">
+          <p>Configure status columns for this project in the <strong>07 SETTINGS</strong> workspace.</p>
+          <button class="btn btn-secondary btn-sm" (click)="workspaceService.setWorkspace('07 SETTINGS')">
             <i class="fi fi-rr-settings"></i> Go to Settings
           </button>
         </div>

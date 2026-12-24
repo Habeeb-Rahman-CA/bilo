@@ -80,6 +80,10 @@ export class PortabilityService {
       setTimeout(() => {
         try { win.print(); } catch {}
       }, 250);
+    } else {
+      // Fallback when browser blocks popups: download printable HTML report
+      const date = new Date().toISOString().slice(0, 10);
+      this.triggerDownload(html, `bilo-report-${proj?.slug || 'workspace'}-${date}.html`, 'text/html;charset=utf-8;');
     }
   }
 
@@ -89,6 +93,9 @@ export class PortabilityService {
     targetProjectId?: string
   ): Promise<{ importedCount: number; detectedSource: string }> {
     const pid = targetProjectId || this.projectService.activeProject()?.id || this.projectService.projects()[0]?.id || '';
+    if (!pid) {
+      throw new Error('No active project available for import.');
+    }
     const ext = (file.name.split('.').pop() || '').toLowerCase();
 
     let parsedTasks: Partial<Task>[] = [];
@@ -106,7 +113,12 @@ export class PortabilityService {
       }
     } else if (ext === 'json') {
       const text = await file.text();
-      const jsonData = JSON.parse(text);
+      let jsonData: unknown;
+      try {
+        jsonData = JSON.parse(text);
+      } catch {
+        throw new Error('Invalid JSON file format.');
+      }
       const res = importTasksFromJson(jsonData, source, pid);
       parsedTasks = res.tasks;
       detectedSource = res.detectedSource;
@@ -119,8 +131,10 @@ export class PortabilityService {
 
     let importedCount = 0;
     for (const t of parsedTasks) {
-      await this.taskService.createTask({ ...t, project_id: pid });
-      importedCount++;
+      const created = await this.taskService.createTask({ ...t, project_id: pid });
+      if (created) {
+        importedCount++;
+      }
     }
 
     return { importedCount, detectedSource };

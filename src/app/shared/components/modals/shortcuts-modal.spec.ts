@@ -53,6 +53,6 @@ describe('ShortcutsModalComponent', () => {
   });
 
   it('should expose dynamic workspaceKeyRange from workspaceService', () => {
-    expect(workspaceService.workspaceKeyRange).toBe('1-6');
+    expect(workspaceService.workspaceKeyRange).toBe('1-7');
   });
 });

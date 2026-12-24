@@ -183,56 +183,63 @@ export class AutomationService {
       const pushService = this.injector.get(PushNotificationService, null);
       const projectService = this.injector.get(ProjectService, null);
 
+      let currentTask: Task = { ...task };
+
       for (const rule of matching) {
         const executedSummaries: string[] = [];
 
         for (const action of rule.actions) {
           switch (action.type) {
             case 'set_status':
-              if (action.value && taskService && task.status !== action.value) {
+              if (action.value && taskService && currentTask.status !== action.value) {
                 const isDone = action.value.toLowerCase() === 'done';
-                await taskService.updateTask(task.id, { status: action.value, completed: isDone });
+                await taskService.updateTask(currentTask.id, { status: action.value, completed: isDone });
+                currentTask = { ...currentTask, status: action.value, completed: isDone };
                 executedSummaries.push(`Moved to "${action.value}"`);
               }
               break;
             case 'set_priority':
               if (action.value && taskService) {
-                await taskService.updateTask(task.id, { priority: action.value as TaskPriority });
+                await taskService.updateTask(currentTask.id, { priority: action.value as TaskPriority });
+                currentTask = { ...currentTask, priority: action.value as TaskPriority };
                 executedSummaries.push(`Set priority to "${action.value}"`);
               }
               break;
             case 'assign_user':
               if (action.value && taskService) {
-                await taskService.updateTask(task.id, { assignee: action.value });
+                await taskService.updateTask(currentTask.id, { assignee: action.value });
+                currentTask = { ...currentTask, assignee: action.value };
                 executedSummaries.push(`Assigned to ${action.value}`);
               }
               break;
             case 'add_label':
               if (action.value && taskService) {
-                const nextLabels = Array.from(new Set([...(task.labels || []), action.value]));
-                await taskService.updateTask(task.id, { labels: nextLabels });
+                const nextLabels = Array.from(new Set([...(currentTask.labels || []), action.value]));
+                await taskService.updateTask(currentTask.id, { labels: nextLabels });
+                currentTask = { ...currentTask, labels: nextLabels };
                 executedSummaries.push(`Added label #${action.value}`);
               }
               break;
             case 'archive_task':
               if (taskService) {
-                const nextLabels = Array.from(new Set([...(task.labels || []), 'archived']));
-                await taskService.updateTask(task.id, { completed: true, status: 'Done', labels: nextLabels });
+                const nextLabels = Array.from(new Set([...(currentTask.labels || []), 'archived']));
+                await taskService.updateTask(currentTask.id, { completed: true, status: 'Done', labels: nextLabels });
+                currentTask = { ...currentTask, completed: true, status: 'Done', labels: nextLabels };
                 executedSummaries.push('Moved to Archive');
               }
               break;
             case 'notify_reporter':
               pushService?.sendNotification?.(
                 `Automation: ${rule.name}`,
-                `Task "${task.title}" triggered reporter notification (${task.reporter || 'Reporter'}).`,
+                `Task "${currentTask.title}" triggered reporter notification (${currentTask.reporter || 'Reporter'}).`,
                 'status_change'
               );
-              executedSummaries.push(`Notified reporter (${task.reporter || 'Reporter'})`);
+              executedSummaries.push(`Notified reporter (${currentTask.reporter || 'Reporter'})`);
               break;
             case 'notify_admin':
               pushService?.sendNotification?.(
                 `Admin Alert: ${rule.name}`,
-                `Task "${task.title}" requires project admin attention (priority: ${task.priority}).`,
+                `Task "${currentTask.title}" requires project admin attention (priority: ${currentTask.priority}).`,
                 'priority_change'
               );
               executedSummaries.push('Notified project admin');
@@ -240,10 +247,10 @@ export class AutomationService {
             case 'notify_assignee':
               pushService?.sendNotification?.(
                 `Automation: ${rule.name}`,
-                `Task "${task.title}" updated for assignee ${task.assignee || 'Unassigned'}.`,
+                `Task "${currentTask.title}" updated for assignee ${currentTask.assignee || 'Unassigned'}.`,
                 'task_assigned'
               );
-              executedSummaries.push(`Notified assignee (${task.assignee || 'Unassigned'})`);
+              executedSummaries.push(`Notified assignee (${currentTask.assignee || 'Unassigned'})`);
               break;
           }
         }

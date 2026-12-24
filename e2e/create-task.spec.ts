@@ -57,7 +57,7 @@ test.describe('Create Task Flow E2E', () => {
     const modalHeader = page.locator('app-task-modal .modal-header h3');
     await expect(modalHeader).not.toBeVisible();
 
-    // Navigate to Backlog workspace view (02 BACKLOG)
+    // Navigate to Backlog workspace view (03 BACKLOG)
     const backlogTab = page.locator('button.sidebar-tab-btn[title*="BACKLOG"]').first();
     await expect(backlogTab).toBeVisible();
     await backlogTab.click();

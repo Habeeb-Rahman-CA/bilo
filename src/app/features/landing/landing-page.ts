@@ -88,7 +88,7 @@ import { BiloLogoComponent } from '../../shared/components/ui/bilo-logo';
                   <span class="dot dot-green"></span>
                 </div>
                 <div class="chrome-title font-mono">
-                  <i class="fi fi-rr-layout-fluid text-cyan"></i> bilo workspace &mdash; 03 BOARD
+                  <i class="fi fi-rr-layout-fluid text-cyan"></i> bilo workspace &mdash; 04 BOARD
                 </div>
                 <div class="chrome-badge font-mono">
                   <span class="status-pulse-dot"></span> PWA ONLINE
@@ -353,7 +353,7 @@ import { BiloLogoComponent } from '../../shared/components/ui/bilo-logo';
       <footer class="landing-footer paper-panel">
         <div class="footer-left">
           <app-bilo-logo size="sm" [showText]="true"></app-bilo-logo>
-          <span class="footer-version">&bull; v2.1.0</span>
+          <span class="footer-version">&bull; v2.1.6</span>
         </div>
 
         <div class="footer-center text-muted">

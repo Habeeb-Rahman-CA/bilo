@@ -84,7 +84,7 @@
       }
 
       <!-- Desktop Workspace Selection Dropdown -->
-      <div class="desktop-only">
+      <div class="desktop-only" title="Switch Project Workspace (W)">
         <app-workspace-switcher
           (createWorkspace)="createProjectModalOpen.set(true)"
         ></app-workspace-switcher>
@@ -103,7 +103,8 @@
           class="btn btn-ghost btn-sm nav-bell-btn"
           [class.active]="notificationMenuOpen()"
           (click)="toggleNotificationMenu($event)"
-          [title]="pushService.notificationsEnabled() ? 'Notifications Center' : 'Notifications Off'"
+          [title]="(pushService.notificationsEnabled() ? 'Notifications Center' : 'Notifications Off') + ' (I)'"
+          aria-keyshortcuts="i"
           [attr.aria-expanded]="notificationMenuOpen()"
           aria-label="Notifications Center"
         >
@@ -167,7 +168,8 @@
           [class.has-avatar]="!!authService.userAvatar()"
           [class.active]="userMenuOpen()"
           (click)="toggleUserMenu($event)"
-          [title]="'Account: ' + authService.userEmail()"
+          [title]="'Account: ' + authService.userEmail() + ' (U)'"
+          aria-keyshortcuts="u"
         >
           @if (authService.userAvatar(); as avatar) {
             <img [src]="avatar" class="user-header-avatar" alt="Avatar" />
@@ -276,7 +278,8 @@
         </div>
         }
         <button class="collapse-toggle-btn desktop-only" (click)="toggleSidebar()"
-          [title]="sidebarCollapsed() ? 'Expand Sidebar' : 'Collapse Sidebar'"
+          [title]="(sidebarCollapsed() ? 'Expand Sidebar' : 'Collapse Sidebar') + ' ([)'"
+          aria-keyshortcuts="["
           [attr.aria-label]="sidebarCollapsed() ? 'Expand Sidebar Navigation' : 'Collapse Sidebar Navigation'">
           <i [class]="sidebarCollapsed() ? 'fi fi-rr-angle-small-right' : 'fi fi-rr-angle-small-left'"></i>
         </button>
@@ -285,7 +288,8 @@
       <nav class="sidebar-nav" aria-label="Desktop Workspace Sections">
         @for (ws of workspaceService.workspaces; track ws.id) {
         <button class="sidebar-tab-btn" [class.active]="workspaceService.activeWorkspace() === ws.id"
-          (click)="selectWorkspace(ws.id)" [title]="ws.code + ' ' + ws.name"
+          (click)="selectWorkspace(ws.id)" [title]="ws.code + ' ' + ws.name + ' (' + ws.key + ')'"
+          [attr.aria-keyshortcuts]="ws.key"
           [attr.aria-label]="ws.code + ' ' + ws.name">
           <div class="tab-left">
             <i [class]="ws.icon"></i>
@@ -294,6 +298,9 @@
             <span class="ws-name">{{ ws.name }}</span>
             }
           </div>
+          @if (!sidebarCollapsed()) {
+            <span class="key-badge font-mono">{{ ws.key }}</span>
+          }
         </button>
         }
       </nav>
@@ -359,22 +366,22 @@
         @case ('01 TODAY') {
         <app-today />
         }
-        @case ('02 BACKLOG') {
+        @case ('03 BACKLOG') {
         <app-backlog />
         }
-        @case ('03 TASKS') {
+        @case ('04 TASKS') {
         <app-tasks />
         }
-        @case ('04 CALENDAR') {
+        @case ('05 CALENDAR') {
         <app-calendar />
         }
-        @case ('05 ARCHIVE') {
+        @case ('06 ARCHIVE') {
         <app-archive />
         }
-        @case ('06 SETTINGS') {
+        @case ('07 SETTINGS') {
         <app-settings />
         }
-        @case ('07 PLANNING') {
+        @case ('02 PLANNING') {
         <app-planning />
         }
         @default {
@@ -396,8 +403,8 @@
       <i class="fi fi-rr-sun"></i>
       <span class="bottom-tab-label">Dashboard</span>
     </button>
-    <button class="bottom-tab-btn" [class.active]="workspaceService.activeWorkspace() === '02 BACKLOG'"
-      (click)="selectWorkspace('02 BACKLOG')" title="Backlog" aria-label="Backlog Section">
+    <button class="bottom-tab-btn" [class.active]="workspaceService.activeWorkspace() === '03 BACKLOG'"
+      (click)="selectWorkspace('03 BACKLOG')" title="Backlog" aria-label="Backlog Section">
       <i class="fi fi-rr-list-check"></i>
       <span class="bottom-tab-label">Backlog</span>
     </button>
@@ -407,8 +414,8 @@
       <i class="fi fi-rr-plus"></i>
     </button>
 
-    <button class="bottom-tab-btn" [class.active]="workspaceService.activeWorkspace() === '03 TASKS'"
-      (click)="selectWorkspace('03 TASKS')" title="Board" aria-label="Kanban Board Section">
+    <button class="bottom-tab-btn" [class.active]="workspaceService.activeWorkspace() === '04 TASKS'"
+      (click)="selectWorkspace('04 TASKS')" title="Board" aria-label="Kanban Board Section">
       <i class="fi fi-rr-layout-fluid"></i>
       <span class="bottom-tab-label">Board</span>
     </button>
@@ -430,32 +437,32 @@
             </button>
           </div>
           <div class="mobile-more-actions">
-            <button type="button" class="mobile-more-item" [class.active]="workspaceService.activeWorkspace() === '07 PLANNING'"
-              (click)="selectWorkspace('07 PLANNING')">
+            <button type="button" class="mobile-more-item" [class.active]="workspaceService.activeWorkspace() === '02 PLANNING'"
+              (click)="selectWorkspace('02 PLANNING')">
               <i class="fi fi-rr-bullseye text-cyan"></i>
               <div class="mobile-more-item-info">
                 <span class="mobile-more-title">Planning</span>
                 <span class="mobile-more-desc">Goals, roadmap &amp; milestones</span>
               </div>
             </button>
-            <button type="button" class="mobile-more-item" [class.active]="workspaceService.activeWorkspace() === '04 CALENDAR'"
-              (click)="selectWorkspace('04 CALENDAR')">
+            <button type="button" class="mobile-more-item" [class.active]="workspaceService.activeWorkspace() === '05 CALENDAR'"
+              (click)="selectWorkspace('05 CALENDAR')">
               <i class="fi fi-rr-calendar text-cyan"></i>
               <div class="mobile-more-item-info">
                 <span class="mobile-more-title">Calendar</span>
                 <span class="mobile-more-desc">View schedule & deadlines</span>
               </div>
             </button>
-            <button type="button" class="mobile-more-item" [class.active]="workspaceService.activeWorkspace() === '05 ARCHIVE'"
-              (click)="selectWorkspace('05 ARCHIVE')">
+            <button type="button" class="mobile-more-item" [class.active]="workspaceService.activeWorkspace() === '06 ARCHIVE'"
+              (click)="selectWorkspace('06 ARCHIVE')">
               <i class="fi fi-rr-box-alt text-amber"></i>
               <div class="mobile-more-item-info">
                 <span class="mobile-more-title">Archive</span>
                 <span class="mobile-more-desc">Completed & stored tasks</span>
               </div>
             </button>
-            <button type="button" class="mobile-more-item" [class.active]="workspaceService.activeWorkspace() === '06 SETTINGS'"
-              (click)="selectWorkspace('06 SETTINGS')">
+            <button type="button" class="mobile-more-item" [class.active]="workspaceService.activeWorkspace() === '07 SETTINGS'"
+              (click)="selectWorkspace('07 SETTINGS')">
               <i class="fi fi-rr-settings text-purple"></i>
               <div class="mobile-more-item-info">
                 <span class="mobile-more-title">Settings</span>
@@ -601,6 +608,25 @@
 
   <!-- Progress Overlay Indicator -->
   <app-progress-overlay />
+
+  <!-- Go-To Keyboard Chord HUD (when pressing G) -->
+  @if (keyboardService?.pendingChord() === 'g') {
+    <div
+      class="paper-panel font-mono"
+      role="status"
+      aria-live="polite"
+      style="position: fixed; bottom: 2.5rem; right: 1.25rem; z-index: 2500; padding: 0.55rem 0.85rem; border: 1px solid var(--accent-cyan); font-size: 0.72rem; display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; box-shadow: var(--shadow-modal);"
+    >
+      <span class="badge-mono badge-cyan">G →</span>
+      <span><strong>T</strong> Today</span>
+      <span><strong>B</strong> Board</span>
+      <span><strong>L</strong> Backlog</span>
+      <span><strong>P</strong> Planning</span>
+      <span><strong>C</strong> Calendar</span>
+      <span><strong>A</strong> Archive</span>
+      <span><strong>S</strong> Settings</span>
+    </div>
+  }
 
   <!-- Error Details Modal -->
   @if (errorMonitor?.selectedEventForDetails?.(); as errDetail) {

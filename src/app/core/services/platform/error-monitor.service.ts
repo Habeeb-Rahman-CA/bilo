@@ -1,4 +1,4 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { Injectable, signal, computed, OnDestroy } from '@angular/core';
 
 export type ErrorMonitorCategory = 'runtime' | 'api' | 'sync' | 'service_worker' | 'performance';
 
@@ -27,7 +27,7 @@ export interface PerformanceMetric {
 @Injectable({
   providedIn: 'root'
 })
-export class ErrorMonitorService {
+export class ErrorMonitorService implements OnDestroy {
   events = signal<MonitoredErrorEvent[]>([]);
   performanceMetrics = signal<PerformanceMetric[]>([]);
   selectedEventForDetails = signal<MonitoredErrorEvent | null>(null);
@@ -40,6 +40,8 @@ export class ErrorMonitorService {
 
   private retryHandlers = new Map<string, () => Promise<boolean | void>>();
   private readonly STORAGE_KEY = 'bilo_error_monitor_events';
+  private windowErrorHandler: ((event: ErrorEvent) => void) | null = null;
+  private unhandledRejectionHandler: ((event: PromiseRejectionEvent) => void) | null = null;
 
   constructor() {
     this.loadFromStorage();
@@ -54,7 +56,10 @@ export class ErrorMonitorService {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          this.events.set(parsed.slice(0, 100));
+          // Retry closures do not survive page reloads, so clear stale hasRetry flags
+          this.events.set(
+            parsed.slice(0, 100).map((ev: MonitoredErrorEvent) => ({ ...ev, hasRetry: false }))
+          );
         }
       }
     } catch {}
@@ -67,24 +72,49 @@ export class ErrorMonitorService {
     } catch {}
   }
 
+  private safeSerialize(value: unknown): string {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'string') return value;
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+
   private attachGlobalListeners() {
     if (typeof window === 'undefined') return;
-    window.addEventListener('error', (event: ErrorEvent) => {
+    this.windowErrorHandler = (event: ErrorEvent) => {
       if (!event?.message) return;
       this.captureError('runtime', event.message, {
         operation: 'WINDOW_ERROR',
         details: event.error?.stack || `${event.filename || ''}:${event.lineno || 0}:${event.colno || 0}`
       });
-    });
+    };
+    window.addEventListener('error', this.windowErrorHandler);
 
-    window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
+    this.unhandledRejectionHandler = (event: PromiseRejectionEvent) => {
       const reason = event?.reason;
       const msg = reason?.message || (typeof reason === 'string' ? reason : 'Unhandled Promise Rejection');
       this.captureError('runtime', msg, {
         operation: 'UNHANDLED_REJECTION',
-        details: reason?.stack || JSON.stringify(reason || {})
+        details: reason?.stack || this.safeSerialize(reason || {})
       });
-    });
+    };
+    window.addEventListener('unhandledrejection', this.unhandledRejectionHandler);
+  }
+
+  ngOnDestroy() {
+    if (typeof window !== 'undefined') {
+      if (this.windowErrorHandler) {
+        window.removeEventListener('error', this.windowErrorHandler);
+        this.windowErrorHandler = null;
+      }
+      if (this.unhandledRejectionHandler) {
+        window.removeEventListener('unhandledrejection', this.unhandledRejectionHandler);
+        this.unhandledRejectionHandler = null;
+      }
+    }
   }
 
   private collectInitialPerformanceMetrics() {
@@ -238,8 +268,9 @@ export class ErrorMonitorService {
   }
 
   dismissEvent(id: string) {
+    this.retryHandlers.delete(id);
     this.events.update(list =>
-      list.map(e => (e.id === id ? { ...e, resolved: true } : e))
+      list.map(e => (e.id === id ? { ...e, resolved: true, hasRetry: false } : e))
     );
     if (this.selectedEventForDetails()?.id === id) {
       this.selectedEventForDetails.set(null);

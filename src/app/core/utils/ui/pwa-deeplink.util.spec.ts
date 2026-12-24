@@ -38,7 +38,7 @@ describe('PWA Deep Link, Share Target & VAPID Utility', () => {
   it('parses PWA workspace and new_task shortcuts', () => {
     expect(parseIncomingDeepLink('?workspace=board')).toEqual({
       type: 'workspace',
-      workspace: '03 TASKS'
+      workspace: '04 TASKS'
     });
     expect(parseIncomingDeepLink('?action=new_task')).toEqual({
       type: 'new_task'

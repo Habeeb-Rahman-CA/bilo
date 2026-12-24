@@ -22,6 +22,7 @@ import { SupabaseService } from './core/services/auth/supabase.service';
 import { RealtimeService } from './core/services/auth/realtime.service';
 import { ErrorMonitorService } from './core/services/platform/error-monitor.service';
 import { A11yAnnouncerService } from './core/services/platform/a11y-announcer.service';
+import { KeyboardShortcutService } from './core/services/ui/keyboard-shortcut.service';
 import { ProjectService } from './core/services/project/project.service';
 import { TaskDetailModalComponent } from './shared/components/modals/task-detail-modal';
 import { PushNotificationModalComponent } from './shared/components/modals/push-notification-modal';
@@ -78,7 +79,7 @@ import { ProgressOverlayComponent } from './shared/components/ui/progress-overla
   styleUrl: './app.css'
 })
 export class App implements OnInit {
-  readonly appVersion = 'v2.1.0';
+  readonly appVersion = 'v2.1.6';
   sidebarCollapsed = signal<boolean>(false);
   mobileMenuOpen = signal<boolean>(false);
   editingSharedTask = signal<Task | null>(null);
@@ -116,7 +117,7 @@ export class App implements OnInit {
 
   isMoreWorkspaceActive = computed(() => {
     const ws = this.workspaceService.activeWorkspace();
-    return ws === '04 CALENDAR' || ws === '05 ARCHIVE' || ws === '06 SETTINGS' || ws === '07 PLANNING';
+    return ws === '05 CALENDAR' || ws === '06 ARCHIVE' || ws === '07 SETTINGS' || ws === '02 PLANNING';
   });
 
   // Incoming Invite Link State
@@ -152,8 +153,37 @@ export class App implements OnInit {
     public supabaseService: SupabaseService,
     public realtimeService?: RealtimeService,
     public errorMonitor?: ErrorMonitorService,
-    public a11y?: A11yAnnouncerService
+    public a11y?: A11yAnnouncerService,
+    public keyboardService?: KeyboardShortcutService
   ) {
+    effect(() => {
+      const action = this.keyboardService?.lastAction();
+      if (!action) return;
+      if (action.type === 'toggle_sidebar') {
+        this.toggleSidebar();
+      } else if (action.type === 'new_project') {
+        this.createProjectModalOpen.set(true);
+      } else if (action.type === 'toggle_notifications') {
+        this.toggleNotificationMenu(new MouseEvent('click'));
+      } else if (action.type === 'toggle_user_menu') {
+        this.toggleUserMenu(new MouseEvent('click'));
+      } else if (action.type === 'toggle_workspace_switcher') {
+        const trigger = document.querySelector<HTMLButtonElement>('app-workspace-switcher button');
+        trigger?.click();
+      } else if (action.type === 'refresh_data') {
+        this.triggerPullToRefresh();
+      } else if (action.type === 'focus_search') {
+        const searchEl = document.querySelector<HTMLInputElement>(
+          'main input[type="search"], main input[placeholder*="Search" i], main input[placeholder*="Filter" i]'
+        );
+        if (searchEl) {
+          searchEl.focus();
+          searchEl.select();
+        } else {
+          this.workspaceService.toggleCommandPalette();
+        }
+      }
+    });
     effect(() => {
       const user = this.authService.user();
       const projId = this.projectService.activeProject()?.id;
@@ -226,6 +256,7 @@ export class App implements OnInit {
   }
 
   async triggerPullToRefresh() {
+    if (this.isRefreshingData()) return;
     this.isRefreshingData.set(true);
     this.pullDistance.set(65);
 
@@ -306,7 +337,8 @@ export class App implements OnInit {
     if (parsed.type === 'workspace') {
       this.workspaceService.setWorkspace(parsed.workspace as any);
     } else if (parsed.type === 'new_task') {
-      this.workspaceService.setWorkspace('03 TASKS');
+      this.workspaceService.setWorkspace('04 TASKS');
+      this.workspaceService.openCreateTaskModal();
     } else if (parsed.type === 'share_target') {
       const activeProj = this.projectService.activeProject() || this.projectService.projects()[0];
       if (activeProj) {
@@ -318,7 +350,7 @@ export class App implements OnInit {
           priority: 'medium',
           type: 'task'
         });
-        this.workspaceService.setWorkspace('03 TASKS');
+        this.workspaceService.setWorkspace('04 TASKS');
         this.taskShareService.showToast(`Created task from shared content: "${parsed.title}"`);
       }
     } else if (parsed.type === 'task') {
@@ -339,7 +371,7 @@ export class App implements OnInit {
       await this.taskService.updateTask(task.id, { status: 'Done', completed: true });
       this.taskShareService.showToast(`Marked "${task.title}" as Done!`);
     } else {
-      this.workspaceService.setWorkspace('03 TASKS');
+      this.workspaceService.setWorkspace('04 TASKS');
       this.taskShareService.showToast(`Opened task: "${task.title}"`);
     }
   }
@@ -504,7 +536,7 @@ export class App implements OnInit {
 
   openNotificationSettings() {
     this.closeNotificationMenu();
-    this.selectWorkspace('06 SETTINGS');
+    this.selectWorkspace('07 SETTINGS');
   }
 
   signOutUser() {
@@ -534,7 +566,7 @@ export class App implements OnInit {
   }
 
   togglePushNotificationModal() {
-    this.selectWorkspace('06 SETTINGS');
+    this.selectWorkspace('07 SETTINGS');
   }
 
   toggleSidebar() {

@@ -5,6 +5,7 @@ import { TaskService } from '../../core/services/project/task.service';
 import { ProjectService } from '../../core/services/project/project.service';
 import { WorkflowService } from '../../core/services/project/workflow.service';
 import { WorkspaceService } from '../../core/services/ui/workspace.service';
+import { KeyboardShortcutService } from '../../core/services/ui/keyboard-shortcut.service';
 import { TaskShareService } from '../../core/services/ui/task-share.service';
 import { SavedViewService } from '../../core/services/project/saved-view.service';
 import { PlanningService } from '../../core/services/project/planning.service';
@@ -46,7 +47,7 @@ import { ConfirmModalComponent } from '../../shared/components/modals/confirm-mo
       <!-- Top Banner Bar -->
       <div class="view-header-strip paper-panel">
         <div class="view-header-left">
-          <span class="badge-mono">02 BACKLOG</span>
+          <span class="badge-mono">03 BACKLOG</span>
           <h2 class="view-header-title">Task Backlog</h2>
           <span class="badge-mono text-muted">{{ filteredTasks().length }} of {{ allTasks().length }} Tasks</span>
         </div>
@@ -331,6 +332,8 @@ import { ConfirmModalComponent } from '../../shared/components/modals/confirm-mo
               <div
                 class="task-table-row"
                 [class.selected]="isTaskSelected(t.id)"
+                [class.kb-focused]="kbFocusedTaskId() === t.id"
+                [attr.data-task-id]="t.id"
                 (click)="openDetail(t)"
               >
                 <!-- Checkbox -->
@@ -829,6 +832,10 @@ import { ConfirmModalComponent } from '../../shared/components/modals/confirm-mo
       transition: var(--transition-fast);
       font-size: 0.8rem;
     }
+    .task-table-row.kb-focused {
+      background: var(--bg-surface-hover);
+      box-shadow: inset 3px 0 0 var(--accent-cyan);
+    }
     .task-table-row:hover {
       background: var(--bg-surface-hover);
     }
@@ -1314,6 +1321,7 @@ export class BacklogComponent implements OnInit, OnDestroy {
 
   showCreateModal = signal<boolean>(false);
   activeDetailTask = signal<Task | null>(null);
+  kbFocusedTaskId = signal<string | null>(null);
 
   selectedTaskIds = signal<string[]>([]);
 
@@ -1330,8 +1338,32 @@ export class BacklogComponent implements OnInit, OnDestroy {
     public taskShareService: TaskShareService,
     public savedViewService: SavedViewService,
     public planningService?: PlanningService,
-    public authService?: AuthService
+    public authService?: AuthService,
+    private keyboardService?: KeyboardShortcutService
   ) {
+    effect(() => {
+      const action = this.keyboardService?.lastAction();
+      if (!action || this.workspaceService.activeWorkspace() !== '03 BACKLOG') return;
+      const rows = this.paginatedTasks();
+      if (rows.length === 0) return;
+      const idx = rows.findIndex(r => r.id === this.kbFocusedTaskId());
+
+      if (action.type === 'nav_next') {
+        const next = rows[idx < 0 ? 0 : Math.min(rows.length - 1, idx + 1)];
+        this.kbFocusedTaskId.set(next.id);
+        document.querySelector(`[data-task-id="${next.id}"]`)?.scrollIntoView({ block: 'nearest' });
+      } else if (action.type === 'nav_prev') {
+        const prev = rows[idx <= 0 ? 0 : idx - 1];
+        this.kbFocusedTaskId.set(prev.id);
+        document.querySelector(`[data-task-id="${prev.id}"]`)?.scrollIntoView({ block: 'nearest' });
+      } else if (action.type === 'open_focused' && idx >= 0) {
+        this.openDetail(rows[idx]);
+      } else if (action.type === 'toggle_select' && idx >= 0) {
+        this.toggleSelectTask(rows[idx].id);
+      } else if (action.type === 'mark_done' && idx >= 0) {
+        this.taskService.updateTask(rows[idx].id, { status: 'Done', completed: true });
+      }
+    });
     const saved = localStorage.getItem('bilo_backlog_filters');
     if (saved) {
       try {

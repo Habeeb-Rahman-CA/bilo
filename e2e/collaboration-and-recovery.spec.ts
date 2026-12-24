@@ -3,7 +3,7 @@ import { setupAuthenticatedSession } from './helpers/test-setup';
 
 test.describe('Comments, Assignments, Invites, Network Recovery & Auth Recovery E2E', () => {
   test('should post a comment and show unified activity timeline on a task', async ({ page }) => {
-    await setupAuthenticatedSession(page, undefined, '03 TASKS');
+    await setupAuthenticatedSession(page, undefined, '04 TASKS');
     await page.goto('/');
 
     const taskCard = page.locator('.task-card:has-text("E2E Refactor Authentication Flow")').first();
@@ -22,7 +22,7 @@ test.describe('Comments, Assignments, Invites, Network Recovery & Auth Recovery 
   });
 
   test('should open Project Access modal, display invite link & permission matrix', async ({ page }) => {
-    await setupAuthenticatedSession(page, undefined, '06 SETTINGS');
+    await setupAuthenticatedSession(page, undefined, '07 SETTINGS');
     await page.goto('/');
 
     const membersBtn = page.locator('button:has-text("Members & Access")').first();

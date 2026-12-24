@@ -10,6 +10,7 @@ import { AuthService, MfaFactorSummary, OAuthProvider } from '../../core/service
 import { WebhookService, WEBHOOK_EVENTS } from '../../core/services/integrations/webhook.service';
 import { AutomationService } from '../../core/services/integrations/automation.service';
 import { ErrorMonitorService } from '../../core/services/platform/error-monitor.service';
+import { KeyboardShortcutService } from '../../core/services/ui/keyboard-shortcut.service';
 import {
   AUTOMATION_TRIGGERS,
   AUTOMATION_ACTIONS,
@@ -58,7 +59,7 @@ export type SettingsSection = 'overview' | 'workflow' | 'notifications' | 'custo
             </button>
             <span class="header-sep">/</span>
           }
-          <span class="badge-mono">06 SETTINGS</span>
+          <span class="badge-mono">07 SETTINGS</span>
           <h2 class="view-header-title">
             @switch (activeSection()) {
               @case ('workflow') { Status Workflow Configuration }
@@ -2967,8 +2968,15 @@ export class SettingsComponent {
     public authService?: AuthService,
     public webhookService?: WebhookService,
     public automationService?: AutomationService,
-    public errorMonitor?: ErrorMonitorService
+    public errorMonitor?: ErrorMonitorService,
+    private keyboardService?: KeyboardShortcutService
   ) {
+    effect(() => {
+      const action = this.keyboardService?.lastAction();
+      if (action?.type === 'go_back' && this.workspaceService.activeWorkspace() === '07 SETTINGS' && this.activeSection() !== 'overview') {
+        this.activeSection.set('overview');
+      }
+    });
     effect(() => {
       const proj = this.activeProject();
       if (proj) {

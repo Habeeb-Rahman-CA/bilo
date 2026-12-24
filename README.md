@@ -5,191 +5,198 @@
 <h1 align="center">Bilo</h1>
 
 <p align="center">
-  <strong>High-Velocity, Minimalist Project Management & Focus Workspace</strong>
+  <strong>Minimalist, Keyboard-Driven Developer Project Management & Execution Workspace</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.1.0-06b6d4.svg?style=flat-square" alt="Version">
-  <img src="https://img.shields.io/badge/license-MIT-10b981.svg?style=flat-square" alt="License">
-  <img src="https://img.shields.io/badge/offline-first%20PWA-8b5cf6.svg?style=flat-square" alt="Offline Ready">
-  <img src="https://img.shields.io/badge/keyboard-driven-f59e0b.svg?style=flat-square" alt="Keyboard Driven">
-  <img src="https://img.shields.io/badge/input%20latency-%3C10ms-emerald.svg?style=flat-square" alt="Speed">
+  <img src="https://img.shields.io/badge/version-2.1.6-06b6d4.svg?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/Angular-21-dd0031.svg?style=flat-square" alt="Angular 21">
+  <img src="https://img.shields.io/badge/Supabase-PostgreSQL%20%2B%20Realtime-10b981.svg?style=flat-square" alt="Supabase">
+  <img src="https://img.shields.io/badge/PWA-Installable-8b5cf6.svg?style=flat-square" alt="Installable PWA">
+  <img src="https://img.shields.io/badge/keyboard--driven-100%25-f59e0b.svg?style=flat-square" alt="Keyboard Driven">
+  <img src="https://img.shields.io/badge/license-MIT-64748b.svg?style=flat-square" alt="License">
 </p>
 
 ---
 
-## What is Bilo?
+## Overview
 
-**Bilo** is a sleek, distraction-free project manager crafted specifically for developers, creators, and teams who want speed, clarity, and zero friction.
+**Bilo** is a fast, distraction-free project management workspace built for software engineers and product teams. Designed around a crisp craft-paper aesthetic (Dark & Light modes) and full keyboard-first navigation, Bilo connects strategic planning directly to daily execution:
 
-Traditional issue trackers are often weighed down by bloated menus, slow loading times, and complex configurations that interrupt your flow. Bilo strips away that noise. Built around a clean craft-paper aesthetic with lightning-fast interactions, Bilo helps you answer one essential question every day:
-
-> **"What should I focus on next?"**
-
-Whether you are working online at your desk or completely offline on a flight, Bilo keeps your tasks organized, your workflows flexible, and your momentum unbroken.
-
----
-
-## Why You'll Love Bilo
-
-- **Sub-10ms UI Latency**: Zero spinners, instant keyboard-driven reactions, and a distraction-free craft paper aesthetic in dark and light modes.
-- **Network-Only Cloud Sync & Realtime Collaboration**: Direct Supabase PostgreSQL persistence with live multi-user presence, `postgres_changes` sync, and one-click retryable error recovery.
-- **Keyboard-First Navigation**: Fly through your workspace with global hotkeys: press `⌘K` / `Ctrl+K` for the Command Palette, `1`–`6` to jump between views, and `N` to create a task.
-- **Installable PWA**: Install Bilo as a native desktop or mobile application with mobile gesture support, touch scheduling, and pull-to-refresh.
-- **Multi-Project Workspaces**: Seamlessly switch between side projects, client work, or team products using the top workspace switcher.
-- **Parent-Child Subtask Hierarchies**: Break down complex Epics and Stories into trackable subtasks with clear progress states.
-- **Visual Velocity & Reporting**: Review 7-day completion velocity charts and export styled, multi-sheet Excel (`.xlsx`) audit workbooks with one click.
-- **Privacy & Data Isolation**: Secure cloud workspaces backed by isolated database policies and cryptographic invite links.
-
----
-
-## Workspaces Tour
-
-Bilo organizes your workflow into six dedicated views accessible via the sidebar or hotkeys `1`–`6`:
-
-```
-┌────────────┬─────────────┬────────────┬──────────────┬─────────────┬──────────────┐
-│  01 TODAY  │ 02 BACKLOG  │  03 BOARD  │ 04 CALENDAR  │ 05 ARCHIVE  │ 06 SETTINGS  │
-│ Focus Hub  │  Planning   │   Kanban   │  Scheduler   │ Audits & XL │  Workflows   │
-└────────────┴─────────────┴────────────┴──────────────┴─────────────┴──────────────┘
+```text
+Project → Goals & Objectives → Roadmap → Milestones & Releases → Sprints → Epics → Stories / Tasks / Subtasks → Execution
 ```
 
-| Workspace | Key | What It Does for You |
-| :--- | :---: | :--- |
-| **01 TODAY** | `1` | **Your Daily Focus Hub.** Highlights overdue tasks, items due today, and your immediate queued priority list so you always start your day with absolute clarity. |
-| **02 BACKLOG** | `2` | **High-Velocity Ideation & Sprint Planning.** Capture new ideas, manage parent-child subtasks, filter by tags or assignees, and track 7-day velocity performance trends. |
-| **03 BOARD** | `3` | **Interactive Kanban Pipeline.** Smooth drag-and-drop board for active development. Move task cards between customizable status columns (e.g. *To Do*, *In Progress*, *Review*, *Done*). |
-| **04 CALENDAR** | `4` | **Visual Schedule & Deadlines.** Monthly visual calendar. Slide open the *Schedule* drawer and drag unscheduled tasks directly onto any calendar day to assign due dates. |
-| **05 ARCHIVE** | `5` | **Completed Work History & Audit Trail.** Review closed tasks, inspect the chronological activity feed, and download comprehensive, beautifully styled multi-sheet Excel (`.xlsx`) reports. |
-| **06 SETTINGS** | `6` | **Workspace & Workflow Customization.** Configure custom status columns and colors, define workflow transition rules, invite workspace members, and manage notification preferences. |
+Bilo runs on a **network-only Supabase PostgreSQL + Realtime** architecture—every mutation persists directly to the cloud with Row-Level Security (RLS), live multi-user presence, instant state updates across collaborators, and interactive error recovery.
 
 ---
 
-## Everyday User Workflows
+## Core Capabilities
 
-### 1. Creating and Structuring Tasks
-- **Quick Create**: Press <kbd>N</kbd> anywhere or tap the **+** button in the header/mobile navigation.
-- **Rich Details**: Set task titles, issue types (*Story*, *Bug*, *Task*, *Epic*), priority levels (*Low*, *Medium*, *High*, *Urgent*), assignees, due dates, and custom tags (`#frontend`, `#api`).
-- **Markdown Descriptions**: Use Markdown syntax or the formatting toolbar to write clean specs, checklists, code blocks, and formatted notes.
+### 1. Project Planning & Strategy (`02 PLANNING`)
+- **Goals & Objectives**: Define measurable project goals with trackable objectives and automatic progress rollups.
+- **Roadmap**: Visual timeline across milestones and epics with target dates, owners, status, and progress bars.
+- **Milestones**: Track target dates, owners, progress, and linked epics/tasks.
+- **Sprints / Iterations**: Create, start, and close sprints with sprint goals, progress tracking, sprint history, and automatic rollover of unfinished tasks.
+- **Releases / Versions**: Group issues into versioned releases with target dates, release progress, and generated release notes.
+- **Workload & Team Capacity**: Monitor assigned tasks, estimated hours, available capacity, and over-capacity warnings per team member.
+- **Project Templates**: Spin up new workspaces from 6 presets (*Blank*, *Software Development*, *Angular*, *NestJS*, *Bug Tracking*, *Agile/Scrum*).
 
-### 2. Managing Subtasks & Hierarchies
-- Open any task to view its detail modal.
-- Click **Add Subtask** to break large stories or epics into smaller actionable steps.
-- Track completion progress directly from the parent task view without losing your place.
+### 2. Daily Focus, My Work & Project Health (`01 TODAY`)
+- **My Work**: Personal cross-project execution view grouping *Due Today*, *In Progress*, *Up Next*, *Overdue*, *Urgent / Blocked*, and *Recently Completed* tasks with a 5-card KPI strip and scope toggle (`Assigned to Me` ↔ `All Accessible Projects`).
+- **Project Health & Analytics**: Live project health score, completion progress, velocity, cycle time, lead time, throughput, task aging, overdue/blocked trends, work distribution, and active risk alerts.
 
-### 3. Switching Between Workspaces & Projects
-- Click the **Workspace Switcher** pill in the top navigation bar (or press `⌘K` and type a workspace name).
-- Jump between different software projects instantly, each with its own task prefix (`BILO-1`, `API-14`) and dedicated workflow columns.
+### 3. Developer-First Task Engine (`03 BACKLOG` & `04 BOARD`)
+- **Hierarchy & Types**: Full `Epic → Story → Subtask` (`parent_task_id`) hierarchy with completion counts (e.g., `3/5 subtasks`), supporting *Epic*, *Story*, *Task*, and *Bug* types.
+- **Task Dependencies**: Link tasks with `Blocks`, `Blocked by`, `Depends on`, `Related to`, and `Duplicate of` relationships.
+- **Structured Acceptance Criteria**: Dedicated checkable acceptance criteria alongside rich Markdown descriptions.
+- **Estimation & Time Tracking**: Story points, original estimate, remaining estimate, actual effort, and an interactive start/pause/stop work timer.
+- **Recurring Tasks**: Daily, weekly, monthly, and custom recurrence schedules.
+- **Custom Fields & Task Templates**: Project-scoped custom fields (*Text*, *Number*, *Boolean*, *Select*, *Multi-select*, *Date*, *User*, *URL*) plus reusable Bug and Feature templates.
+- **Structured Search & Saved Views**: Query tasks with operators like `assignee:me priority:urgent status:"In Progress" type:bug label:frontend due:<2026-10-01`, and save reusable filtered/sorted views.
+- **Collaboration & Audit Trail**: Real-time Supabase presence and live updates, `@user` mentions with notifications, chronological task activity timeline, and recoverable **Trash / Restore** with retention controls.
 
-### 4. Scheduling on the Calendar
-- Switch to **04 CALENDAR** (or press <kbd>4</kbd>).
-- Open the **Schedule Drawer** to see all unscheduled backlog tasks.
-- Drag any task card onto a calendar date to instantly set its deadline. On touchscreens, simply touch and slide tasks onto your target date.
+### 4. Schedule & Gantt Timeline (`05 CALENDAR`)
+- **Monthly Calendar**: Visual deadline overview with a slide-out Schedule Drawer supporting drag-and-drop and touch scheduling.
+- **Gantt / Timeline View**: Toggle with `V` to view task durations, dependencies, and milestones with drag-to-move and drag-to-resize scheduling.
 
-### 5. Exporting Multi-Sheet Excel Reports
-- Navigate to **05 ARCHIVE** (press <kbd>5</kbd>) and click **Export Excel**.
-- Instantly download an automated `.xlsx` workbook featuring separate formatted sheets:
-  - *Completed Tasks*
-  - *All Workspace Tasks*
-  - *Projects Summary*
-  - *Activity Stream Audit*
+### 5. Developer Integrations, Automation & Portability
+- **GitHub / GitLab & CI/CD Integration**: Link branches, commits, and pull requests automatically by task key (e.g., `fix/BIL-104-auth`), and display build, test, and deployment statuses (*GitHub Actions*, *GitLab CI*, *Jenkins*, *Azure DevOps*).
+- **Automation Engine (`WHEN / IF / THEN`)**: Automate workflow transitions and notifications (e.g., auto-archive on Done, alert admins on Urgent priority, move task to Done when a PR merges).
+- **External REST API & Webhooks**: Supabase Edge Function (`supabase/functions/bilo-api`) exposing Projects, Tasks, and Comments endpoints authenticated via SHA-256 API keys, plus HMAC-SHA256 signed webhooks (`task.created`, `task.updated`, `task.completed`, `task.assigned`, `comment.created`).
+- **Import & Export**: Styled multi-sheet Excel (`.xlsx`), CSV, JSON, and PDF reports, plus importers for **Jira**, **Linear**, **Trello**, and **GitHub Issues**.
 
-### 6. Working Offline & Reconnecting
-- You never have to worry about a flaky network connection. Bilo detects connection changes instantly.
-- When offline, a status indicator shows your queued local changes (e.g., `OFFLINE (3)`).
-- When back online, Bilo automatically replays and synchronizes your changes with the cloud database in the background.
+### 6. Security, Auth & Permissions
+- **Authentication**: Email/Password, Magic Link, **GitHub / Google / Microsoft OAuth**, password reset, email verification, **TOTP MFA/2FA**, active session revocation, and self-service account deletion.
+- **Server-Side RBAC**: `Owner`, `Admin`, `Member`, and `Viewer` role matrix enforced both in the UI and server-side via PostgreSQL RLS policies, triggers, and RPCs (`get_project_role`, `has_project_permission`, `transfer_project_ownership`).
+
+### 7. Installable PWA & Accessibility
+- **PWA**: Installable on desktop and mobile with swipe task actions, mobile Kanban scroll-snap, camera attachments, Web Share Target, deep links, pull-to-refresh, and VAPID Web Push notifications with `Open` / `Mark Done` actions.
+- **WCAG 2.1 AA**: Skip-to-main navigation, screen-reader live regions, modal focus trapping, verified color contrast, reduced-motion support, and full keyboard alternatives for Kanban drag-and-drop.
+
+---
+
+## Workspaces Overview
+
+Bilo organizes all functionality into **7 sequential workspaces**, accessible from the sidebar or directly via keys `1`–`7` (or `G` chords):
+
+| Workspace | Key | Chord | Focus |
+| :--- | :---: | :---: | :--- |
+| **01 TODAY** | `1` | `G` → `T` | Personal **My Work** stream (`V` toggles to Project **Overview & Health**). |
+| **02 PLANNING** | `2` | `G` → `P` | Goals, Roadmap, Milestones, Releases, Sprints, and Team Workload/Capacity. |
+| **03 BACKLOG** | `3` | `G` → `L` | Filterable backlog table, Saved Views, bulk actions, and structured query search. |
+| **04 BOARD** | `4` | `G` → `B` | Drag-and-drop & keyboard-driven Kanban pipeline with custom workflow columns. |
+| **05 CALENDAR** | `5` | `G` → `C` | Monthly schedule calendar (`V` toggles to interactive **Gantt Timeline**). |
+| **06 ARCHIVE** | `6` | `G` → `A` | Completed task history, activity audit trail, Trash/Restore, and Excel/CSV/JSON/PDF exports. |
+| **07 SETTINGS** | `7` | `G` → `S` | Workflow rules, RBAC team access, Custom Fields, Templates, Automations, Git/CI, API & Webhooks, Diagnostics, and Account/MFA. |
 
 ---
 
 ## Keyboard Shortcuts Reference
 
-Bilo is optimized for maximum keyboard velocity. You rarely need to touch the mouse:
+Every visible on-screen control in Bilo is keyboard-accessible. Press `?` anywhere to open the interactive shortcuts guide.
 
-### Navigation Hotkeys
-| Key | Action |
-| :--- | :--- |
-| <kbd>1</kbd> | Jump to **01 TODAY** (Focus Dashboard) |
-| <kbd>2</kbd> | Jump to **02 BACKLOG** (Backlog & Planning) |
-| <kbd>3</kbd> | Jump to **03 BOARD** (Kanban Workflow) |
-| <kbd>4</kbd> | Jump to **04 CALENDAR** (Monthly Scheduler) |
-| <kbd>5</kbd> | Jump to **05 ARCHIVE** (History & Excel Exports) |
-| <kbd>6</kbd> | Jump to **06 SETTINGS** (Workspace Settings) |
-
-### Global Actions
+### Navigation & Top Bar
 | Shortcut | Action |
 | :--- | :--- |
-| <kbd>⌘</kbd> + <kbd>K</kbd> / <kbd>Ctrl</kbd> + <kbd>K</kbd> | Open the **Command Palette** (search tasks, switch workspaces, run commands) |
-| <kbd>N</kbd> | **Create New Task** modal |
-| <kbd>T</kbd> | **Toggle Theme** between Dark and Light mode |
-| <kbd>?</kbd> | Open the **Keyboard Shortcuts & Help Guide** |
-| <kbd>Esc</kbd> | Close any open modal, drawer, or dropdown overlay |
+| <kbd>1</kbd> – <kbd>7</kbd> | Jump directly to workspaces `01 TODAY` through `07 SETTINGS` |
+| <kbd>G</kbd> then <kbd>T/P/L/B/C/A/S</kbd> | Go-To chord navigation with live chord HUD |
+| <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd> | Open **Command Palette** (search tasks, switch workspaces, run commands) |
+| <kbd>/</kbd> | Focus active view search/filter input |
+| <kbd>W</kbd> | Toggle **Project Workspace Switcher** |
+| <kbd>I</kbd> | Toggle **Notifications Center** |
+| <kbd>U</kbd> | Toggle **User Profile & Theme Menu** |
+| <kbd>R</kbd> | **Refresh** workspace data |
+| <kbd>[</kbd> | Collapse / expand sidebar |
+| <kbd>T</kbd> | Toggle Dark / Light theme |
+| <kbd>?</kbd> | Open **Keyboard Shortcuts Modal** |
+| <kbd>Esc</kbd> | Close active modal, drawer, or popover |
+
+### Task Creation, Lists & Execution
+| Shortcut | Action |
+| :--- | :--- |
+| <kbd>N</kbd> or <kbd>C</kbd> | Create **New Task** |
+| <kbd>Shift</kbd> + <kbd>N</kbd> | Create **New Project** |
+| <kbd>V</kbd> | Toggle view mode (`My Work ↔ Overview` in Today, `Calendar ↔ Gantt` in Calendar) |
+| <kbd>M</kbd> | Toggle My Work scope (`Assigned to Me ↔ All Accessible Projects`) |
+| <kbd>J</kbd> / <kbd>K</kbd> | Move focus down / up in **My Work** & **Backlog** lists |
+| <kbd>Enter</kbd> | Open focused task details |
+| <kbd>D</kbd> | Mark focused task **Done** |
+| <kbd>X</kbd> | Toggle selection on focused Backlog row |
+| <kbd>Shift</kbd> + <kbd>←</kbd> / <kbd>→</kbd> / <kbd>D</kbd> | Move focused Kanban card left, right, or mark Done |
+| <kbd>Backspace</kbd> | Return from any Settings sub-section to Settings Overview |
 
 ---
 
-## Install Bilo (Desktop & Mobile PWA)
+## Project Architecture
 
-Bilo can run as an installable standalone app across your devices:
-
-- **Desktop (macOS, Windows, Linux)**: Click the **Install** button in your browser address bar or header to run Bilo as a distraction-free windowed desktop app.
-- **Mobile (iOS & Android)**: Open Bilo in your mobile browser, tap **Share** (iOS) or the menu (Android), and select **Add to Home Screen**.
-- **Mobile Gestures**: Pull down on any screen to trigger **Pull-to-Refresh**, and navigate effortlessly with the bottom navigation bar.
+```text
+bilo/
+├── src/app/
+│   ├── core/
+│   │   ├── models/              # Domain models (Project, Task, Planning, Workflow, etc.)
+│   │   ├── services/
+│   │   │   ├── auth/            # AuthService, SupabaseService, RealtimeService
+│   │   │   ├── project/         # ProjectService, TaskService, WorkflowService, PlanningService,
+│   │   │   │                    #   CustomFieldService, AutomationService, SavedViewService
+│   │   │   ├── integrations/    # GitIntegrationService, WebhookService, ImportExportService
+│   │   │   ├── platform/        # ErrorMonitorService, PushNotificationService, PwaInstallService
+│   │   │   └── ui/              # WorkspaceService, KeyboardShortcutService, ThemeService, A11yAnnouncerService
+│   │   └── utils/               # Pure utilities grouped by task/, project/, security/, ui/
+│   ├── shared/components/
+│   │   ├── ui/                  # Reusable UI Kit (ui-dialog, ui-button, ui-tabs, ui-chip, ui-checkbox, ui-dropdown, etc.)
+│   │   ├── modals/              # Task detail/create, Project/Access, Shortcuts, Activity, Error details
+│   │   └── panels/              # My Work, Project Analytics/Health, Planning panels
+│   └── features/                # Standalone workspace views: today, planning, backlog, tasks, calendar, archive, settings, landing
+├── supabase/
+│   ├── migrations/              # PostgreSQL schema, RLS policies, RBAC RPCs, webhooks, automations
+│   └── functions/bilo-api/      # External REST API Edge Function (Deno)
+├── e2e/                         # Playwright end-to-end test suites
+├── public/                      # PWA manifest, service worker (sw.js), icons
+└── .github/workflows/ci-cd.yml  # Lint → Unit Tests → Build → E2E → Deploy pipeline
+```
 
 ---
 
-## Quick Start (Running Locally)
-
-Want to run your own local instance or contribute to Bilo?
+## Local Development
 
 ### Prerequisites
-- [Node.js](https://nodejs.org/) (v20+ recommended)
-- [npm](https://www.npmjs.com/)
+- **Node.js** v20+ and **npm** v10+
+- A **Supabase** project (URL + Anon Key) for authentication, PostgreSQL persistence, and Realtime
 
-### 1. Clone & Install
+### 1. Install Dependencies
 ```bash
 git clone https://github.com/Habeeb-Rahman-CA/bilo.git
 cd bilo
 npm install
 ```
 
-### 2. Start Development Server
+### 2. Configure Environment
+Update [src/environments/environment.development.ts](src/environments/environment.development.ts) (and `environment.ts` for production) with your Supabase credentials:
+- `supabaseUrl`
+- `supabaseAnonKey`
+
+Apply the SQL migrations in `supabase/migrations/` to your Supabase database.
+
+### 3. Run Locally
 ```bash
 npm start
 ```
-Navigate to `http://localhost:4200` in your browser.
+Open `http://localhost:4200` in your browser.
 
-> [!NOTE]
-> Bilo runs out-of-the-box in **Local Storage Mode** if no cloud database is configured. All your data is saved safely in your browser!
-
-### 3. (Optional) Connect to Cloud Database
-To enable real-time multi-device cloud synchronization, configure your Supabase credentials in your environment configuration:
-- `SUPABASE_URL`
-- `SUPABASE_ANON_KEY`
-
----
-
-## Technical Architecture & Developer Docs
-
-For developers, contributors, and technical deep-dives, see the **Documentation Index** below.
+### 4. Available Scripts
+| Script | Description |
+| :--- | :--- |
+| `npm start` | Start Angular dev server (`http://localhost:4200`) |
+| `npm run build` | Production build to `dist/bilo` |
+| `npm run lint` | TypeScript strict type-check (`tsc --noEmit`) |
+| `npm test` | Run Vitest unit test suite (63 test files, 500+ tests) |
+| `npm run test:coverage` | Run Vitest with coverage report |
+| `npm run test:e2e` | Run Playwright end-to-end test suite |
+| `npm run format:check` | Check formatting with Prettier |
 
 ---
 
 ## License
 
-Bilo is open-source software licensed under the [MIT License](LICENSE). Built with craft paper precision by the **Bilo** team.
-
-
----
-
-## Documentation Index
-
-| Guide | Topics Covered |
-| :--- | :--- |
-| [ARCHITECTURE.md](./ARCHITECTURE.md) | System architecture diagram, Angular 21 Signals SPA, Network-Only sync & Realtime, Workflow & Automation engines, Error Monitoring |
-| [docs/DATABASE.md](./docs/DATABASE.md) | Entity-Relationship Diagram (ERD), complete Task Model reference, and SQL migrations inventory |
-| [docs/AUTH_AND_PERMISSIONS.md](./docs/AUTH_AND_PERMISSIONS.md) | Email/Password, Magic Link, GitHub/Google/Microsoft OAuth, TOTP MFA, Session Revocation, Account Deletion, and server-side RBAC matrix |
-| [docs/API.md](./docs/API.md) | Internal Angular services API + External REST API (`bilo-api`: Projects, Tasks, Comments) & Webhook payloads |
-| [docs/INTEGRATIONS.md](./docs/INTEGRATIONS.md) | GitHub/GitLab Branch & PR linking, CI/CD status, HMAC-SHA256 Webhooks, Jira/Linear/Trello/GitHub Issues portability |
-| [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) | GitHub Actions CI/CD pipeline, Supabase migrations & Edge Function deployment, OAuth & VAPID Web Push setup |
-| [CONTRIBUTING.md](./CONTRIBUTING.md) | Local development, coding conventions, testing (Vitest & Playwright), and PR checklist |
-| [docs/ACCESSIBILITY_AUDIT.md](./docs/ACCESSIBILITY_AUDIT.md) | Formal WCAG 2.1 AA audit, contrast verification, ARIA live regions, and Kanban keyboard movement |
-| [docs/UI_SYSTEM_AUDIT.md](./docs/UI_SYSTEM_AUDIT.md) | Duplicate code audit & unified reusable UI component kit (Dialog, Button, Tabs, Chip, Checkbox, Dropdown, Select) |
+Bilo is open-source software licensed under the **MIT License**. Built by the **Bilet** team.

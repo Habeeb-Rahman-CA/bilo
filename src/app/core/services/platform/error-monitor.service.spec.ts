@@ -58,13 +58,27 @@ describe('ErrorMonitorService', () => {
     expect(service.performanceMetrics().some(m => m.name === 'TASK_CALC')).toBe(true);
   });
 
-  it('exports diagnostics JSON and dismisses alerts cleanly', () => {
-    const ev = service.captureSyncFailure('BIL-105', 'CREATE_TASK', 'Failed');
+  it('exports diagnostics JSON and dismisses alerts cleanly', async () => {
+    const retrySpy = vi.fn().mockResolvedValue(true);
+    const ev = service.captureSyncFailure('BIL-105', 'CREATE_TASK', 'Failed', undefined, retrySpy);
     const json = service.exportDiagnosticsJson();
     expect(json).toContain('BIL-105');
     expect(json).toContain('CREATE_TASK');
 
     service.dismissEvent(ev.id);
     expect(service.unresolvedCount()).toBe(0);
+    // Dismissed event should no longer retain its retry closure
+    expect(await service.retryEvent(ev.id)).toBe(false);
+    expect(retrySpy).not.toHaveBeenCalled();
+  });
+
+  it('clears stale hasRetry flags when restoring persisted events after reload', () => {
+    service.captureSyncFailure('BIL-200', 'UPDATE_TASK', 'Saved before reload', undefined, async () => true);
+    service.ngOnDestroy();
+
+    const reloaded = new ErrorMonitorService();
+    expect(reloaded.events().length).toBeGreaterThan(0);
+    expect(reloaded.events()[0].hasRetry).toBe(false);
+    reloaded.ngOnDestroy();
   });
 });

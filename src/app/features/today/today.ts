@@ -1,10 +1,11 @@
-import { Component, signal, computed, OnInit, OnDestroy } from '@angular/core';
+import { Component, signal, computed, effect, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TaskService } from '../../core/services/project/task.service';
 import { ProjectService } from '../../core/services/project/project.service';
 import { WorkspaceService } from '../../core/services/ui/workspace.service';
 import { WorkflowService } from '../../core/services/project/workflow.service';
+import { KeyboardShortcutService } from '../../core/services/ui/keyboard-shortcut.service';
 import { Task } from '../../core/models/project.model';
 import { isDueSoon, formatDateTime } from '../../core/utils/ui/date.util';
 import { UiTabsComponent, UiTabOption } from '../../shared/components/ui/ui-tabs';
@@ -34,8 +35,8 @@ import { MyWorkPanelComponent } from '../../shared/components/panels/my-work-pan
             (valueChange)="todayTab.set($event)"
             ariaLabel="Today workspace views"
           />
-          <button class="btn btn-primary btn-sm desktop-only" (click)="workspaceService.openCreateTaskModal()">
-            <i class="fi fi-rr-plus"></i> New Task
+          <button class="btn btn-primary btn-sm desktop-only" (click)="workspaceService.openCreateTaskModal()" title="Create New Task (N)" aria-keyshortcuts="n">
+            <i class="fi fi-rr-plus"></i> New Task <span class="key-badge font-mono" style="margin-left: 0.3rem; opacity: 0.85;">N</span>
           </button>
         </div>
       </div>
@@ -1497,8 +1498,16 @@ export class TodayComponent implements OnInit, OnDestroy {
     public taskService: TaskService,
     public projectService: ProjectService,
     public workspaceService: WorkspaceService,
-    public workflowService: WorkflowService
-  ) { }
+    public workflowService: WorkflowService,
+    private keyboardService?: KeyboardShortcutService
+  ) {
+    effect(() => {
+      const action = this.keyboardService?.lastAction();
+      if (action?.type === 'toggle_view_mode' && this.workspaceService.activeWorkspace() === '01 TODAY') {
+        this.todayTab.update(t => (t === 'my_work' ? 'overview' : 'my_work'));
+      }
+    });
+  }
 
   ngOnInit(): void {
     // Periodically update currentDate so header date stays fresh if left open overnight across midnight

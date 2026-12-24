@@ -6,7 +6,7 @@ test.describe('Batch Operations E2E', () => {
     await setupAuthenticatedSession(page);
     await page.goto('/');
 
-    // Switch to 02 BACKLOG view
+    // Switch to 03 BACKLOG view
     const backlogTab = page.locator('button.sidebar-tab-btn[title*="BACKLOG"]').first();
     await expect(backlogTab).toBeVisible();
     await backlogTab.click();

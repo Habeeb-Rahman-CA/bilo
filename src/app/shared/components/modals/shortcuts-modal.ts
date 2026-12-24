@@ -318,15 +318,15 @@ import { registerModal, unregisterModal, isTopModal } from '../../../core/utils/
                   <span>Centralized Project Workflow Management</span>
                 </div>
                 <p class="guide-text">
-                  In bilo, workflow configuration is centralized exclusively within the <strong>06 SETTINGS</strong> workspace. Each project features a status configuration pipeline where you can add custom columns, edit column titles, change color accents, or remove unnecessary workflow states.
+                  In bilo, workflow configuration is centralized exclusively within the <strong>07 SETTINGS</strong> workspace. Each project features a status configuration pipeline where you can add custom columns, edit column titles, change color accents, or remove unnecessary workflow states.
                 </p>
 
                 <div class="workflow-steps font-mono">
                   <div class="step-row">
                     <span class="step-number">1</span>
                     <div class="step-content">
-                      <span class="step-title">Configure Statuses in 06 SETTINGS</span>
-                      <span class="step-desc">Select <code><i class="fi fi-rr-settings"></i> 06 SETTINGS</code> in the left sidebar to manage project status workflows.</span>
+                      <span class="step-title">Configure Statuses in 07 SETTINGS</span>
+                      <span class="step-desc">Select <code><i class="fi fi-rr-settings"></i> 07 SETTINGS</code> in the left sidebar to manage project status workflows.</span>
                     </div>
                   </div>
 
@@ -341,8 +341,8 @@ import { registerModal, unregisterModal, isTopModal } from '../../../core/utils/
                   <div class="step-row">
                     <span class="step-number">3</span>
                     <div class="step-content">
-                      <span class="step-title">Track & Drag in 03 BOARD</span>
-                      <span class="step-desc">The 03 BOARD workspace automatically reflects your project's custom column pipeline for fluid task drag-and-drop.</span>
+                      <span class="step-title">Track & Drag in 04 BOARD</span>
+                      <span class="step-desc">The 04 BOARD workspace automatically reflects your project's custom column pipeline for fluid task drag-and-drop.</span>
                     </div>
                   </div>
                 </div>

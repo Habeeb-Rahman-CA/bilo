@@ -7,13 +7,13 @@ export type ParsedPwaDeepLink =
 
 const WORKSPACE_SHORTCUT_MAP: Record<string, string> = {
   today: '01 TODAY',
-  backlog: '02 BACKLOG',
-  board: '03 TASKS',
-  tasks: '03 TASKS',
-  calendar: '04 CALENDAR',
-  archive: '05 ARCHIVE',
-  settings: '06 SETTINGS',
-  planning: '07 PLANNING'
+  backlog: '03 BACKLOG',
+  board: '04 TASKS',
+  tasks: '04 TASKS',
+  calendar: '05 CALENDAR',
+  archive: '06 ARCHIVE',
+  settings: '07 SETTINGS',
+  planning: '02 PLANNING'
 };
 
 export function parseIncomingDeepLink(search: string, hash: string = ''): ParsedPwaDeepLink {

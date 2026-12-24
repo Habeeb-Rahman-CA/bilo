@@ -1,7 +1,7 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, signal, OnDestroy } from '@angular/core';
 import { ThemeService } from './theme.service';
 
-export type WorkspaceSection = '01 TODAY' | '02 BACKLOG' | '03 TASKS' | '04 CALENDAR' | '05 ARCHIVE' | '06 SETTINGS' | '07 PLANNING';
+export type WorkspaceSection = '01 TODAY' | '03 BACKLOG' | '04 TASKS' | '05 CALENDAR' | '06 ARCHIVE' | '07 SETTINGS' | '02 PLANNING';
 
 export interface WorkspaceItem {
   id: WorkspaceSection;
@@ -21,30 +21,30 @@ export interface GlobalShortcutItem {
 const WORKSPACE_HASH_MAP: Record<string, WorkspaceSection> = {
   'today': '01 TODAY',
   'dashboard': '01 TODAY',
-  'backlog': '02 BACKLOG',
-  'tasks': '03 TASKS',
-  'board': '03 TASKS',
-  'calendar': '04 CALENDAR',
-  'archive': '05 ARCHIVE',
-  'settings': '06 SETTINGS',
-  'planning': '07 PLANNING',
-  'roadmap': '07 PLANNING'
+  'backlog': '03 BACKLOG',
+  'tasks': '04 TASKS',
+  'board': '04 TASKS',
+  'calendar': '05 CALENDAR',
+  'archive': '06 ARCHIVE',
+  'settings': '07 SETTINGS',
+  'planning': '02 PLANNING',
+  'roadmap': '02 PLANNING'
 };
 
 const WORKSPACE_SECTION_TO_HASH: Record<WorkspaceSection, string> = {
   '01 TODAY': 'today',
-  '02 BACKLOG': 'backlog',
-  '03 TASKS': 'tasks',
-  '04 CALENDAR': 'calendar',
-  '05 ARCHIVE': 'archive',
-  '06 SETTINGS': 'settings',
-  '07 PLANNING': 'planning'
+  '03 BACKLOG': 'backlog',
+  '04 TASKS': 'tasks',
+  '05 CALENDAR': 'calendar',
+  '06 ARCHIVE': 'archive',
+  '07 SETTINGS': 'settings',
+  '02 PLANNING': 'planning'
 };
 
 @Injectable({
   providedIn: 'root'
 })
-export class WorkspaceService {
+export class WorkspaceService implements OnDestroy {
   activeWorkspace = signal<WorkspaceSection>(this.getInitialWorkspace());
   maintenanceMode = signal<boolean>(false);
   commandPaletteOpen = signal<boolean>(false);
@@ -53,20 +53,33 @@ export class WorkspaceService {
   reportIssueModalOpen = signal<boolean>(false);
 
   readonly workspaces: WorkspaceItem[] = [
-    { id: '01 TODAY', key: '1', name: 'DASHBOARD', code: '01', icon: 'fi fi-rr-dashboard', desc: 'Workspace dashboard & metrics' },
-    { id: '07 PLANNING', key: '7', name: 'PLANNING', code: '07', icon: 'fi fi-rr-bullseye', desc: 'Project goals, roadmap, milestones & epics' },
-    { id: '02 BACKLOG', key: '2', name: 'BACKLOG', code: '02', icon: 'fi fi-rr-list-check', desc: 'Workspace task backlog' },
-    { id: '03 TASKS', key: '3', name: 'BOARD', code: '03', icon: 'fi fi-rr-layout-fluid', desc: 'Kanban workflow board' },
-    { id: '04 CALENDAR', key: '4', name: 'CALENDAR', code: '04', icon: 'fi fi-rr-calendar', desc: 'Workspace month calendar' },
-    { id: '05 ARCHIVE', key: '5', name: 'ARCHIVE', code: '05', icon: 'fi fi-rr-box-alt', desc: 'Completed work history & exports' },
-    { id: '06 SETTINGS', key: '6', name: 'SETTINGS', code: '06', icon: 'fi fi-rr-settings', desc: 'Workspace settings & status workflow' }
+    { id: '01 TODAY', key: '1', name: 'DASHBOARD', code: '01', icon: 'fi fi-rr-dashboard', desc: 'My Work & workspace overview' },
+    { id: '02 PLANNING', key: '2', name: 'PLANNING', code: '02', icon: 'fi fi-rr-bullseye', desc: 'Goals, roadmap, milestones, sprints, epics & releases' },
+    { id: '03 BACKLOG', key: '3', name: 'BACKLOG', code: '03', icon: 'fi fi-rr-list-check', desc: 'Workspace task backlog & saved views' },
+    { id: '04 TASKS', key: '4', name: 'BOARD', code: '04', icon: 'fi fi-rr-layout-fluid', desc: 'Kanban workflow board' },
+    { id: '05 CALENDAR', key: '5', name: 'CALENDAR', code: '05', icon: 'fi fi-rr-calendar', desc: 'Month calendar & Gantt timeline' },
+    { id: '06 ARCHIVE', key: '6', name: 'ARCHIVE', code: '06', icon: 'fi fi-rr-box-alt', desc: 'Completed history, exports & Trash bin' },
+    { id: '07 SETTINGS', key: '7', name: 'SETTINGS', code: '07', icon: 'fi fi-rr-settings', desc: 'Workflows, RBAC, security, API, webhooks & automations' }
   ];
 
   readonly globalShortcuts: GlobalShortcutItem[] = [
     { title: 'Command Palette Search', desc: 'Search tasks, projects, or trigger actions', keys: ['⌘', 'K'] },
-    { title: 'Create New Task', desc: 'Open quick task creation modal in any workspace', keys: ['N'] },
-    { title: 'System Reference Guide', desc: 'Toggle this help & documentation overlay', keys: ['?'] },
-    { title: 'Toggle Dark / Light Theme', desc: 'Switch between Black & Grey Dark Theme and Light Theme', keys: ['T'] },
+    { title: 'Create New Task', desc: 'Open quick task creation modal in any workspace', keys: ['N', '/', 'C'] },
+    { title: 'Create New Project', desc: 'Open template-powered Create Project modal', keys: ['⇧', 'N'] },
+    { title: 'Focus Workspace Search', desc: 'Jump straight into search/filter bar', keys: ['/'] },
+    { title: 'Toggle Sidebar', desc: 'Collapse or expand left navigation sidebar', keys: ['['] },
+    { title: 'Go-To Workspace Chords', desc: 'Press G then T (Today), B (Board), L (Backlog), P (Planning), C (Calendar), A (Archive), S (Settings)', keys: ['G', '…'] },
+    { title: 'List / My Work Navigation', desc: 'Move focus down/up, Enter to open, D to mark Done, X to select', keys: ['J', 'K', 'D', 'X'] },
+    { title: 'Kanban Keyboard Move', desc: 'Focus card + Shift+Arrows to move column, Shift+D for Done', keys: ['⇧', '←', '→'] },
+    { title: 'Toggle View Mode', desc: 'Switch My Work / Overview or Month / Gantt Timeline', keys: ['V'] },
+    { title: 'Toggle My Work Scope', desc: 'Switch Assigned to Me vs All Accessible Projects', keys: ['M'] },
+    { title: 'Switch Project Workspace', desc: 'Open top-bar Workspace Switcher dropdown', keys: ['W'] },
+    { title: 'Notifications Inbox', desc: 'Open or close top-bar Notifications popover', keys: ['I'] },
+    { title: 'User Profile Menu', desc: 'Open or close top-bar Account & Profile menu', keys: ['U'] },
+    { title: 'Refresh Workspace Data', desc: 'Reload latest projects and tasks from Supabase', keys: ['R'] },
+    { title: 'Back to Settings Overview', desc: 'Return from a Settings sub-section', keys: ['⌫'] },
+    { title: 'Toggle Dark / Light Theme', desc: 'Switch between Dark Theme and Light Theme', keys: ['T'] },
+    { title: 'System Reference Guide', desc: 'Toggle this help & keyboard cheat sheet', keys: ['?'] },
     { title: 'Close Modal / Dismiss Overlay', desc: 'Exit open dialogs, drawers, or palettes', keys: ['ESC'] }
   ];
 
@@ -138,9 +151,12 @@ export class WorkspaceService {
     }
   }
 
+  private hashChangeHandler: (() => void) | null = null;
+  private keydownHandler: ((e: KeyboardEvent) => void) | null = null;
+
   private initHashListener() {
     if (typeof window === 'undefined') return;
-    window.addEventListener('hashchange', () => {
+    this.hashChangeHandler = () => {
       const hash = this.cleanHash(window.location.hash);
       if (hash && WORKSPACE_HASH_MAP[hash]) {
         this.setWorkspace(WORKSPACE_HASH_MAP[hash], false);
@@ -148,7 +164,8 @@ export class WorkspaceService {
         const fallback = this.activeWorkspace() || this.getSavedOrDefaultWorkspace();
         this.setWorkspace(fallback, true);
       }
-    });
+    };
+    window.addEventListener('hashchange', this.hashChangeHandler);
   }
 
   toggleMaintenanceMode() {
@@ -179,10 +196,25 @@ export class WorkspaceService {
     this.reportIssueModalOpen.set(false);
   }
 
+  private hasBlockingModal(): boolean {
+    if (
+      this.commandPaletteOpen() ||
+      this.shortcutsModalOpen() ||
+      this.globalCreateTaskModalOpen() ||
+      this.reportIssueModalOpen()
+    ) {
+      return true;
+    }
+    if (typeof document !== 'undefined') {
+      return document.querySelectorAll('[role="dialog"], .modal-overlay').length > 0;
+    }
+    return false;
+  }
+
   private initKeyboardListeners() {
     if (typeof window === 'undefined') return;
 
-    window.addEventListener('keydown', (e: KeyboardEvent) => {
+    this.keydownHandler = (e: KeyboardEvent) => {
       // Don't intercept shortcuts when typing in inputs/textareas/contenteditable
       const target = e.target as HTMLElement;
       const isInput = !!(
@@ -228,10 +260,11 @@ export class WorkspaceService {
         }
       }
 
-      if (isInput) return;
+      // Respect already-handled shortcuts/chords (e.g., G -> T chord) and open modals
+      if (isInput || e.defaultPrevented || this.hasBlockingModal()) return;
 
-      // New Task shortcut (N or n)
-      if (e.key.toLowerCase() === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      // New Task shortcut (N without Shift; Shift+N is reserved for New Project)
+      if (e.key.toLowerCase() === 'n' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         this.openCreateTaskModal();
         return;
@@ -257,6 +290,20 @@ export class WorkspaceService {
         e.preventDefault();
         this.toggleShortcutsModal();
       }
-    });
+    };
+    window.addEventListener('keydown', this.keydownHandler);
+  }
+
+  ngOnDestroy() {
+    if (typeof window !== 'undefined') {
+      if (this.hashChangeHandler) {
+        window.removeEventListener('hashchange', this.hashChangeHandler);
+        this.hashChangeHandler = null;
+      }
+      if (this.keydownHandler) {
+        window.removeEventListener('keydown', this.keydownHandler);
+        this.keydownHandler = null;
+      }
+    }
   }
 }

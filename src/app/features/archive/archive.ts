@@ -23,7 +23,7 @@ import { ScrollingModule } from '@angular/cdk/scrolling';
       <!-- Header -->
       <div class="view-header-strip paper-panel">
         <div class="view-header-left">
-          <span class="badge-mono desktop-only">05 ARCHIVE</span>
+          <span class="badge-mono desktop-only">06 ARCHIVE</span>
           <h2 class="view-header-title">Completed Work & Audit</h2>
         </div>
 

@@ -27,6 +27,7 @@ export * from './platform/a11y-announcer.service';
 
 // UI & Workspace Shell
 export * from './ui/workspace.service';
+export * from './ui/keyboard-shortcut.service';
 export * from './ui/theme.service';
 export * from './ui/toast.service';
 export * from './ui/progress.service';

@@ -1,9 +1,10 @@
-import { Component, signal, computed, OnInit, OnDestroy } from '@angular/core';
+import { Component, signal, computed, effect, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TaskService } from '../../core/services/project/task.service';
 import { ProjectService } from '../../core/services/project/project.service';
 import { WorkspaceService } from '../../core/services/ui/workspace.service';
+import { KeyboardShortcutService } from '../../core/services/ui/keyboard-shortcut.service';
 import { Task } from '../../core/models/project.model';
 import { TaskDetailModalComponent } from '../../shared/components/modals/task-detail-modal';
 import { TaskModalComponent } from '../../shared/components/modals/task-modal';
@@ -42,7 +43,7 @@ export interface CalendarCellEvent {
       <div class="view-header-strip paper-panel">
         <div class="view-header-top">
           <div class="view-header-title-wrap">
-            <span class="badge-mono desktop-only">04 CALENDAR</span>
+            <span class="badge-mono desktop-only">05 CALENDAR</span>
             <h2 class="view-header-title">{{ monthTitle() }}</h2>
           </div>
 
@@ -1263,8 +1264,15 @@ export class CalendarComponent implements OnInit, OnDestroy {
   constructor(
     public taskService: TaskService,
     public projectService: ProjectService,
-    public workspaceService: WorkspaceService
-  ) { }
+    public workspaceService: WorkspaceService,
+    private keyboardService?: KeyboardShortcutService
+  ) {
+    effect(() => {
+      const action = this.keyboardService?.lastAction();
+      if (action?.type === 'toggle_view_mode' && this.workspaceService.activeWorkspace() === '05 CALENDAR') {
+        this.calendarViewMode.update(m => (m === 'month' ? 'gantt' : 'month'));
+      }
+    }); }
 
   ngOnInit() {
     this.taskService.loadTasksFromSupabase();

@@ -704,7 +704,7 @@ export class ProjectsComponent implements OnDestroy {
   openProjectBoard(projectId: string) {
     this.projectService.explicitBoardProjectId.set(projectId);
     this.projectService.setActiveProject(projectId);
-    this.workspaceService.setWorkspace('03 TASKS');
+    this.workspaceService.setWorkspace('04 TASKS');
   }
 
   confirmDeleteProject(p: Project) {

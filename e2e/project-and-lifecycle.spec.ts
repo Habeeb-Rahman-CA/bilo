@@ -25,7 +25,7 @@ test.describe('Project Creation, Task Lifecycle & Workflow Transitions E2E', () 
   });
 
   test('should complete full task lifecycle: open board, view task, update status, and trash/restore', async ({ page }) => {
-    await setupAuthenticatedSession(page, undefined, '03 TASKS');
+    await setupAuthenticatedSession(page, undefined, '04 TASKS');
     await page.goto('/');
 
     // Verify seeded task renders on board
@@ -41,7 +41,7 @@ test.describe('Project Creation, Task Lifecycle & Workflow Transitions E2E', () 
   });
 
   test('should display workflow columns configuration and permissions matrix in Settings', async ({ page }) => {
-    await setupAuthenticatedSession(page, undefined, '06 SETTINGS');
+    await setupAuthenticatedSession(page, undefined, '07 SETTINGS');
     await page.goto('/');
 
     await expect(page.locator('body')).toContainText('Status Workflow');

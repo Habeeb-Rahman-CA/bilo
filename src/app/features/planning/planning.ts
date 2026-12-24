@@ -83,7 +83,7 @@ interface RoadmapQuarterGroup {
       <!-- Top Header Strip -->
       <div class="view-header-strip paper-panel">
         <div class="view-header-left">
-          <span class="badge-mono">07 PLANNING</span>
+          <span class="badge-mono">02 PLANNING</span>
           <h2 class="view-header-title">Project Planning</h2>
           @if (activeProject(); as proj) {
             <span class="badge-mono text-cyan">{{ proj.name }}</span>
@@ -550,7 +550,7 @@ interface RoadmapQuarterGroup {
               <span class="text-muted">Click any item to inspect or jump straight to the Kanban Board.</span>
             </div>
             <div class="epics-toolbar-actions">
-              <button class="btn btn-secondary btn-sm" (click)="workspaceService.setWorkspace('03 TASKS')">
+              <button class="btn btn-secondary btn-sm" (click)="workspaceService.setWorkspace('04 TASKS')">
                 <i class="fi fi-rr-layout-fluid"></i> Open Board
               </button>
               <button class="btn btn-primary btn-sm" (click)="openCreateTaskForMilestone('', 'epic')">

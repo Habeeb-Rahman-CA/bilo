@@ -305,7 +305,7 @@ export class CommandPaletteComponent implements OnInit, AfterViewInit, OnDestroy
       icon: 'fi fi-rr-folder-add',
       searchContent: 'Action: Create New Project Add a new project workspace PROJ'.toLowerCase(),
       action: () => {
-        this.workspaceService.setWorkspace('06 SETTINGS');
+        this.workspaceService.setWorkspace('07 SETTINGS');
         this.close();
       }
     });
@@ -345,7 +345,7 @@ export class CommandPaletteComponent implements OnInit, AfterViewInit, OnDestroy
         searchContent: searchBlob,
         taskRef: t,
         action: () => {
-          this.workspaceService.setWorkspace('03 TASKS');
+          this.workspaceService.setWorkspace('04 TASKS');
           this.close();
         }
       });
@@ -370,7 +370,7 @@ export class CommandPaletteComponent implements OnInit, AfterViewInit, OnDestroy
         searchContent: searchBlob,
         action: () => {
           this.projectService.setActiveProject(p);
-          this.workspaceService.setWorkspace('06 SETTINGS');
+          this.workspaceService.setWorkspace('07 SETTINGS');
           this.close();
         }
       });

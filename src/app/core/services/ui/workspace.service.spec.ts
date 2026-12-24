@@ -23,15 +23,15 @@ describe('WorkspaceService', () => {
   });
 
   it('should initialize workspace from localStorage', () => {
-    localStorage.setItem('bilo_active_workspace', '03 TASKS');
+    localStorage.setItem('bilo_active_workspace', '04 TASKS');
     const newService = new WorkspaceService(themeService);
-    expect(newService.activeWorkspace()).toBe('03 TASKS');
+    expect(newService.activeWorkspace()).toBe('04 TASKS');
   });
 
   it('should change active workspace and update localStorage and hash when setWorkspace is called', () => {
-    service.setWorkspace('02 BACKLOG');
-    expect(service.activeWorkspace()).toBe('02 BACKLOG');
-    expect(localStorage.getItem('bilo_active_workspace')).toBe('02 BACKLOG');
+    service.setWorkspace('03 BACKLOG');
+    expect(service.activeWorkspace()).toBe('03 BACKLOG');
+    expect(localStorage.getItem('bilo_active_workspace')).toBe('03 BACKLOG');
     expect(window.location.hash).toBe('#backlog');
   });
 
@@ -84,11 +84,15 @@ describe('WorkspaceService', () => {
     expect(service.globalCreateTaskModalOpen()).toBe(false);
   });
 
-  it('should switch workspace via numeric key shortcuts 1-6', () => {
-    const event = new KeyboardEvent('keydown', { key: '3' });
-    window.dispatchEvent(event);
+  it('should switch workspace via numeric key shortcuts 1-7', () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }));
+    expect(service.activeWorkspace()).toBe('02 PLANNING');
 
-    expect(service.activeWorkspace()).toBe('03 TASKS');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '3' }));
+    expect(service.activeWorkspace()).toBe('03 BACKLOG');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '4' }));
+    expect(service.activeWorkspace()).toBe('04 TASKS');
   });
 
   it('should toggle theme on T shortcut when not in input element', () => {
@@ -133,29 +137,29 @@ describe('WorkspaceService', () => {
   it('should initialize active workspace correctly when URL contains slashes or parameters in hash (e.g. #/tasks, #/board)', () => {
     window.location.hash = '#/tasks';
     const s1 = new WorkspaceService(themeService);
-    expect(s1.activeWorkspace()).toBe('03 TASKS');
+    expect(s1.activeWorkspace()).toBe('04 TASKS');
 
     window.location.hash = '#/board';
     const s2 = new WorkspaceService(themeService);
-    expect(s2.activeWorkspace()).toBe('03 TASKS');
+    expect(s2.activeWorkspace()).toBe('04 TASKS');
 
     window.location.hash = '#/calendar';
     const s3 = new WorkspaceService(themeService);
-    expect(s3.activeWorkspace()).toBe('04 CALENDAR');
+    expect(s3.activeWorkspace()).toBe('05 CALENDAR');
 
     window.location.hash = '#/backlog';
     const s4 = new WorkspaceService(themeService);
-    expect(s4.activeWorkspace()).toBe('02 BACKLOG');
+    expect(s4.activeWorkspace()).toBe('03 BACKLOG');
   });
 
   it('should sanitize invalid hashchange event and reset active workspace to valid route', () => {
-    service.setWorkspace('03 TASKS');
+    service.setWorkspace('04 TASKS');
     expect(window.location.hash).toBe('#tasks');
 
     window.location.hash = '#unknown_hash';
     window.dispatchEvent(new HashChangeEvent('hashchange'));
 
-    expect(service.activeWorkspace()).toBe('03 TASKS');
+    expect(service.activeWorkspace()).toBe('04 TASKS');
     expect(window.location.hash).toBe('#tasks');
   });
 });

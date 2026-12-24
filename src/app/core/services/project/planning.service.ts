@@ -70,6 +70,7 @@ export class PlanningService {
       this.goals.set([]);
       this.milestones.set([]);
       this.sprints.set([]);
+      this.releases.set([]);
       return;
     }
 
@@ -121,6 +122,8 @@ export class PlanningService {
     if (!currentUser?.id) {
       this.goals.set([]);
       this.milestones.set([]);
+      this.sprints.set([]);
+      this.releases.set([]);
       return;
     }
 

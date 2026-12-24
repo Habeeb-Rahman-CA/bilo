@@ -1,19 +1,28 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, signal, OnDestroy } from '@angular/core';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '../../../../environments/environment';
 
 @Injectable({
   providedIn: 'root'
 })
-export class SupabaseService {
+export class SupabaseService implements OnDestroy {
   private client!: SupabaseClient;
   isOnline = signal<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  private onlineHandler = () => this.isOnline.set(true);
+  private offlineHandler = () => this.isOnline.set(false);
 
   constructor() {
     this.initClient();
     if (typeof window !== 'undefined') {
-      window.addEventListener('online', () => this.isOnline.set(true));
-      window.addEventListener('offline', () => this.isOnline.set(false));
+      window.addEventListener('online', this.onlineHandler);
+      window.addEventListener('offline', this.offlineHandler);
+    }
+  }
+
+  ngOnDestroy() {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this.onlineHandler);
+      window.removeEventListener('offline', this.offlineHandler);
     }
   }
 
@@ -127,14 +136,16 @@ export class SupabaseService {
     if (!this.isConfigured || typeof window === 'undefined' || !navigator.onLine) {
       return false;
     }
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
-      const { error } = await this.client
+      const query: any = this.client
         .from('projects')
         .select('id', { head: true, count: 'exact' })
         .limit(1);
-      clearTimeout(timeoutId);
+      const { error } = await (typeof query.abortSignal === 'function'
+        ? query.abortSignal(controller.signal)
+        : query);
       if (error) {
         const code = String(error.code || '');
         if (code === '42501' || code === 'PGRST116' || code === '23503' || code === 'PGRST100' || code === 'PGRST200') {
@@ -145,6 +156,8 @@ export class SupabaseService {
       return true;
     } catch {
       return false;
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
